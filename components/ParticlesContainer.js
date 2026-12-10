@@ -27,16 +27,23 @@ const ParticlesContainer = () => {
         },
         fpsLimit: 120,
         interactivity: {
+          detectsOn: "window",
           events: {
             onClick: {
               enable: false,
               mode: "push",
             },
             onHover: {
-              enable: false,
+              enable: true,
               mode: "repulse",
             },
             resize: true,
+          },
+          modes: {
+            repulse: {
+              distance: 140,
+              duration: 0.4,
+            },
           },
         },
         particles: {
