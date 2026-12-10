@@ -1,9 +1,14 @@
-import Image from "next/image";
-
 const TopLeftImg = () => {
-  return <div className="absolute left-0 top-0 mix-blend-color-dodge z-10 w-[200px] xl:w-[400px] opacity-50 hue-rotate-180">
-    <Image src="/top-left-img.png" alt="Top Left Image" width={400} height={400} />
-  </div>;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed left-0 top-0 z-0 w-[260px] h-[260px] xl:w-[420px] xl:h-[420px] opacity-60"
+      style={{
+        background:
+          "radial-gradient(circle at top left, rgba(245, 158, 11, 0.22), transparent 68%)",
+      }}
+    />
+  );
 };
 
 export default TopLeftImg;

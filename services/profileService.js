@@ -5,9 +5,9 @@ const profileService = {
    * Get profile data (hero section)
    * @returns {Promise} - Returns name, headline, subHeadline, resumeUrl
    */
-  getProfile: async () => {
+  getProfile: async (options = {}) => {
     try {
-      const response = await apiClient.get("/api/v1/profile/getProfile");
+      const response = await apiClient.get("/api/v1/profile/getProfile", options);
       return response.data;
     } catch (error) {
       console.error("Failed to fetch profile:", error);

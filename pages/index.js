@@ -1,110 +1,138 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import Head from "next/head";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { BsArrowRight } from "react-icons/bs";
 
-import ParticlesContainer from '../components/ParticlesContainer';
-import ProjectsBtn from '../components/ProjectsBtn';
-import Avatar from '../components/Avatar';
-import { fadeIn } from '../variants';
-import { profileService } from '../services';
+import ParticlesContainer from "../components/ParticlesContainer";
+import Avatar from "../components/Avatar";
+import { fadeIn } from "../variants";
+import { profileService } from "../services";
+import { fetchPortfolioEndpoint } from "../lib/serverFetch";
 
-const Home = () => {
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+const fallbackProfile = {
+  name: "Ajay Nair",
+  headline: "Transforming Ideas Into Scalable Architecture",
+  subHeadline:
+    "Full Stack Developer with 2.8+ years of experience bridging the gap between complex backend logic and intuitive user interfaces. Experienced in modernizing enterprise systems for speed and stability.",
+};
 
-  // Fallback data in case API fails
-  const fallbackProfile = {
-    name: 'Ajay Nair',
-    headline: 'Senior Full Stack Developer',
-    subHeadline:
-      'Full Stack Developer with 2.6+ years of experience bridging the gap between complex backend logic and intuitive user interfaces. Experienced in modernizing enterprise systems for stability and speed.',
-  };
+const Home = ({ initialProfile }) => {
+  const [profile, setProfile] = useState(initialProfile || fallbackProfile);
 
   useEffect(() => {
-    const fetchProfile = async () => {
+    let active = true;
+    const refreshProfile = async () => {
       try {
-        const data = await profileService.getProfile();
-        setProfile(data);
-        setError(null);
+        const data = await profileService.getProfile({ skipGlobalLoading: true });
+        if (active && data) {
+          setProfile(data);
+        }
       } catch (err) {
-        console.error('Failed to fetch profile:', err);
-        // Use fallback data if API fails
-        setProfile(fallbackProfile);
-        setError(null);
-      } finally {
-        setLoading(false);
+        console.error("Background profile refresh failed:", err);
       }
     };
-
-    fetchProfile();
+    refreshProfile();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const displayProfile = profile || fallbackProfile;
-  const headLinePt1 = displayProfile.headline.split(' ').slice(0, 3).join(' ');
-  const headLinePt2 = displayProfile.headline.split(' ').slice(3).join(' ');
+  const words = (displayProfile.headline || "").trim().split(/\s+/).filter(Boolean);
+  const splitIndex =
+    words.length > 3 ? Math.ceil(words.length / 2) : Math.max(1, words.length - 1);
+  const headLinePt1 = words.slice(0, splitIndex).join(" ");
+  const headLinePt2 = words.slice(splitIndex).join(" ");
 
   return (
-    <div className="bg-primary/60 h-full">
-      <div className="w-full h-full bg-gradient-to-r from-primary/10 via-black/30 to-black/10">
-        <div className="text-center flex flex-col justify-center xl:pt-40 xl:text-left h-full container mx-auto ">
-          <motion.h1
-            variants={fadeIn('down', 0.2)}
+    <div className="bg-primary/40 min-h-[calc(100vh-120px)] xl:h-full pb-28 xl:pb-0 relative">
+      <Head>
+        <title>Ajay Nair | Full Stack Software Developer</title>
+        <meta
+          name="description"
+          content="Portfolio of Ajay Nair — Full Stack Software Developer (2.8+ years) building enterprise Spring Boot, React, and climate/finance data systems."
+        />
+      </Head>
+
+      <div className="w-full h-full relative z-10">
+        <div className="text-center flex flex-col justify-center pt-2 sm:pt-6 xl:pt-20 xl:text-left h-full container mx-auto">
+          {/* Mobile/tablet compact portrait medallion */}
+          <motion.div
+            variants={fadeIn("down", 0.04)}
             initial="hidden"
             animate="show"
-            className="h1"
+            className="xl:hidden mx-auto mb-4 relative"
+          >
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full blur-md opacity-60 scale-110"
+              style={{ background: "var(--ambient-glow-1)" }}
+            />
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-2 border-accent/60 bg-secondary/90 shadow-lg">
+              <Image
+                src="/hero.png"
+                alt="Ajay Nair"
+                width={220}
+                height={202}
+                priority
+                className="w-full h-full object-cover object-top scale-[1.35] translate-y-2.5"
+              />
+            </div>
+          </motion.div>
+
+          <motion.h1
+            variants={fadeIn("down", 0.08)}
+            initial="hidden"
+            animate="show"
+            className="h1 xl:max-w-[650px] mx-auto xl:mx-0"
           >
             {headLinePt1} <br />
             <span className="text-accent">{headLinePt2}</span>
           </motion.h1>
 
           <motion.p
-            variants={fadeIn('down', 0.3)}
+            variants={fadeIn("down", 0.14)}
             initial="hidden"
             animate="show"
-            className="max-w-sm xl:max-w-xl mx-auto xl:mx-0 mb-10 xl:mb-16 font-bold"
+            className="max-w-sm md:max-w-md xl:max-w-xl mx-auto xl:mx-0 mb-6 sm:mb-8 xl:mb-10 text-muted font-medium"
           >
             {displayProfile.subHeadline}
           </motion.p>
 
-          {error && (
-            <motion.div
-              variants={fadeIn('down', 0.25)}
-              initial="hidden"
-              animate="show"
-              className="max-w-sm xl:max-w-xl mx-auto xl:mx-0 mb-6 p-3 bg-yellow-500/20 border border-yellow-500 rounded text-yellow-400 text-sm"
-            >
-              Note: Using local data - API temporarily unavailable
-            </motion.div>
-          )}
-
-          <div className="flex justify-center xl:hidden relative">
-            <ProjectsBtn/>
-          </div>
           <motion.div
-            variants={fadeIn('down', 0.4)}
+            variants={fadeIn("down", 0.2)}
             initial="hidden"
             animate="show"
-            className="hidden xl:flex"
+            className="flex justify-center xl:justify-start"
           >
-            <ProjectsBtn/>
+            <Link
+              href="/work"
+              className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-accent text-accent-ink font-semibold text-sm hover:opacity-90 transition-all duration-200 group shadow-sm"
+            >
+              <span>Explore Work</span>
+              <BsArrowRight className="text-base group-hover:translate-x-1 transition-transform duration-200" />
+            </Link>
           </motion.div>
         </div>
       </div>
 
-      {/* image */}
-      <div className="w-full h-full absolute right-0 bottom-0">
-        <div className="bg-none xl:bg-explosion xl:bg-cover xl:bg-right xl:bg-no-repeat w-full h-full absolute mix-blend-screen translate-z-0 animate-pulse duration-150 hue-rotate-180"></div>
+      {/* background atmosphere + particles + avatar */}
+      <div className="w-full h-full absolute right-0 bottom-0 pointer-events-none overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="hidden xl:block w-[600px] h-[600px] rounded-full absolute right-[2%] -bottom-24 blur-[110px]"
+          style={{ background: "var(--ambient-glow-1)" }}
+        />
 
-        {/* particles*/}
         <ParticlesContainer />
 
-        {/* avatar img */}
         <motion.div
-          variants={fadeIn('up', 0.5)}
+          variants={fadeIn("up", 0.18)}
           initial="hidden"
           animate="show"
-          transition={{ duration: 1, ease: 'easeInOut' }}
-          className="w-full h-full max-w-[737px] max-h-[678px] absolute -bottom-32 lg:bottom-0 lg:right-[8%]"
+          className="w-full h-full max-w-[620px] xl:max-w-[650px] max-h-[600px] absolute -bottom-24 lg:bottom-0 lg:right-[1%] xl:right-[2%]"
         >
           <Avatar />
         </motion.div>
@@ -112,5 +140,15 @@ const Home = () => {
     </div>
   );
 };
+
+export async function getStaticProps() {
+  const initialProfile = await fetchPortfolioEndpoint("/api/v1/profile/getProfile");
+  return {
+    props: {
+      initialProfile: initialProfile || null,
+    },
+    revalidate: 3600,
+  };
+}
 
 export default Home;

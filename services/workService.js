@@ -5,9 +5,9 @@ const workService = {
    * Get featured projects/work section data
    * @returns {Promise} - Returns title, description, and array of projects
    */
-  getWork: async () => {
+  getWork: async (options = {}) => {
     try {
-      const response = await apiClient.get('/api/v1/work');
+      const response = await apiClient.get('/api/v1/work', options);
       return response.data;
     } catch (error) {
       console.error('Failed to fetch work data:', error);

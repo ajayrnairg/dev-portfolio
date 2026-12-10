@@ -6,10 +6,9 @@ const aboutService = {
    * Includes left panel and all tabs: skills, experience, awards, certifications
    * @returns {Promise} - Returns leftSection and tabs data
    */
-  getAbout: async () => {
+  getAbout: async (options = {}) => {
     try {
-      const response = await apiClient.get('/api/v1/about');
-      console.log('API response for about data:', response);
+      const response = await apiClient.get('/api/v1/about', options);
       return response.data;
     } catch (error) {
       console.error('Failed to fetch about data:', error);

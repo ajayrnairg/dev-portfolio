@@ -1,29 +1,41 @@
-import { useTheme } from 'next-themes';
-import { useEffect, useState } from 'react';
-// Import icons (assuming you use react-icons, adjust imports if you use something else)
-import { RiMoonClearLine, RiSunLine } from 'react-icons/ri'; 
+import { useEffect, useState } from "react";
+import { RiMoonClearLine, RiSunLine } from "react-icons/ri";
+import { useTheme } from "../context/ThemeContext";
 
 const ThemeButton = () => {
-  const { theme, setTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
-  // useEffect ensures we only render the toggle on the client to avoid hydration mismatch
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  if (!mounted) return null;
+  if (!mounted) {
+    return (
+      <div className="w-[38px] h-[38px] rounded-full border border-line/15 bg-secondary/70" />
+    );
+  }
+
+  const isDark = theme === "dark";
 
   return (
     <button
-      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      className="bg-accent/20 p-3 rounded-full text-accent hover:bg-accent/40 transition-all duration-300 backdrop-blur-sm z-50"
-      aria-label="Toggle Theme"
+      type="button"
+      onClick={toggleTheme}
+      className="flex items-center gap-1.5 px-3 py-2 rounded-full border border-line/15 bg-secondary/80 text-accent hover:bg-accent/15 hover:border-accent/50 transition-all duration-200 backdrop-blur-sm text-xs font-medium cursor-pointer"
+      aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+      title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
     >
-      {theme === 'dark' ? (
-        <RiSunLine className="text-xl" /> // Sun icon for Dark mode (to switch to light)
+      {isDark ? (
+        <>
+          <RiSunLine className="text-base" />
+          <span className="hidden sm:inline">Light</span>
+        </>
       ) : (
-        <RiMoonClearLine className="text-xl" /> // Moon icon for Light mode
+        <>
+          <RiMoonClearLine className="text-base" />
+          <span className="hidden sm:inline">Dark</span>
+        </>
       )}
     </button>
   );
