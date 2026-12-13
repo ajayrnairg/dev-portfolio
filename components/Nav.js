@@ -14,6 +14,13 @@ const Nav = () => {
   const router = useRouter();
   const pathname = router.pathname;
 
+  if (
+    pathname.startsWith("/adminKottaram") ||
+    pathname.startsWith("/anuvadamForEntering")
+  ) {
+    return null;
+  }
+
   return (
     <nav
       aria-label="Primary navigation"

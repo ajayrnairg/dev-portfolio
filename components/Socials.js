@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { useState, useEffect } from "react";
 import { profileService } from "../services";
+import { sanitizeUrl } from "../lib/urlUtils";
 
 import {
   RiYoutubeLine,
@@ -37,11 +37,49 @@ const Socials = () => {
     };
   }, []);
 
+  const safeEmail =
+    typeof socials.email === "string" && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(socials.email.trim())
+      ? socials.email.trim()
+      : null;
+
+  const links = [
+    {
+      href: sanitizeUrl(socials.linkedinUrl),
+      label: "LinkedIn profile",
+      title: "LinkedIn",
+      icon: RiLinkedinLine,
+    },
+    {
+      href: sanitizeUrl(socials.githubUrl),
+      label: "GitHub profile",
+      title: "GitHub",
+      icon: RiGithubLine,
+    },
+    {
+      href: sanitizeUrl(socials.youtubeUrl),
+      label: "YouTube channel",
+      title: "YouTube",
+      icon: RiYoutubeLine,
+    },
+    {
+      href: sanitizeUrl(socials.instagramUrl),
+      label: "Instagram profile",
+      title: "Instagram",
+      icon: RiInstagramLine,
+    },
+    {
+      href: sanitizeUrl(socials.facebookUrl),
+      label: "Facebook profile",
+      title: "Facebook",
+      icon: RiFacebookLine,
+    },
+  ].filter((item) => Boolean(item.href));
+
   return (
     <div className="flex items-center gap-x-4 text-lg text-ink">
-      {socials.email && (
+      {safeEmail && (
         <a
-          href={`mailto:${socials.email}`}
+          href={`mailto:${safeEmail}`}
           aria-label="Send email"
           title="Email"
           className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
@@ -49,66 +87,22 @@ const Socials = () => {
           <RiMailLine />
         </a>
       )}
-      {socials.linkedinUrl && (
-        <Link
-          href={socials.linkedinUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="LinkedIn profile"
-          title="LinkedIn"
-          className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
-        >
-          <RiLinkedinLine />
-        </Link>
-      )}
-      {socials.githubUrl && (
-        <Link
-          href={socials.githubUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="GitHub profile"
-          title="GitHub"
-          className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
-        >
-          <RiGithubLine />
-        </Link>
-      )}
-      {socials.youtubeUrl && (
-        <Link
-          href={socials.youtubeUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="YouTube channel"
-          title="YouTube"
-          className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
-        >
-          <RiYoutubeLine />
-        </Link>
-      )}
-      {socials.instagramUrl && (
-        <Link
-          href={socials.instagramUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Instagram profile"
-          title="Instagram"
-          className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
-        >
-          <RiInstagramLine />
-        </Link>
-      )}
-      {socials.facebookUrl && (
-        <Link
-          href={socials.facebookUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Facebook profile"
-          title="Facebook"
-          className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
-        >
-          <RiFacebookLine />
-        </Link>
-      )}
+      {links.map((item) => {
+        const Icon = item.icon;
+        return (
+          <a
+            key={item.title}
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={item.label}
+            title={item.title}
+            className="p-2 rounded-full hover:text-accent hover:bg-accent/10 transition-all duration-200"
+          >
+            <Icon />
+          </a>
+        );
+      })}
     </div>
   );
 };

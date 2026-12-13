@@ -1,57 +1,67 @@
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { fadeIn } from "../../variants";
-import Circles from "../../components/Circles";
-import { authService, profileService, adminService } from "../../services";
-import Link from "next/link";
-import { FaArrowLeft, FaSave, FaEye, FaEnvelope, FaTrash, FaCheckSquare } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaCheckSquare, FaEnvelope, FaSave, FaTrash, FaUndo } from "react-icons/fa";
+import AdminLayout from "../../components/admin/AdminLayout";
+import ConfirmDialog from "../../components/admin/ConfirmDialog";
+import { useAdminAuth } from "../../hooks/useAdminAuth";
+import { useUnsavedChangesWarning } from "../../hooks/useUnsavedChangesWarning";
+import { adminService, extractApiError, profileService } from "../../services";
+import { isValidHttpOrRelativeUrl } from "../../lib/urlUtils";
+
+const EMPTY_CONTACT = {
+  email: "",
+  linkedinUrl: "",
+  githubUrl: "",
+  youtubeUrl: "",
+  instagramUrl: "",
+  facebookUrl: "",
+};
+
+const SOCIAL_FIELDS = [
+  { name: "linkedinUrl", label: "LinkedIn URL", placeholder: "https://linkedin.com/in/..." },
+  { name: "githubUrl", label: "GitHub URL", placeholder: "https://github.com/..." },
+  { name: "youtubeUrl", label: "YouTube URL", placeholder: "https://youtube.com/..." },
+  { name: "instagramUrl", label: "Instagram URL", placeholder: "https://instagram.com/..." },
+  { name: "facebookUrl", label: "Facebook URL", placeholder: "https://facebook.com/..." },
+];
 
 const AdminContact = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { isAuthenticated, loading: authLoading } = useAdminAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [contactData, setContactData] = useState({
-    email: "",
-    linkedinUrl: "",
-    githubUrl: "",
-    youtubeUrl: "",
-    instagramUrl: "",
-    facebookUrl: "",
-  });
+  const [contactData, setContactData] = useState(EMPTY_CONTACT);
+  const [originalData, setOriginalData] = useState(EMPTY_CONTACT);
   const [submissions, setSubmissions] = useState([]);
   const [selectedSubmissions, setSelectedSubmissions] = useState([]);
-  const [originalData, setOriginalData] = useState({});
+  const [activeTab, setActiveTab] = useState("info");
+  const [deleteIdsTarget, setDeleteIdsTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
-  const [activeTab, setActiveTab] = useState("info"); // "info" or "submissions"
 
   useEffect(() => {
-    // Check authentication
-    if (!authService.isAuthenticated()) {
-      window.location.href = "/login";
-      return;
-    }
-
-    setIsAuthenticated(true);
+    if (!isAuthenticated) return;
     loadContactData();
     loadSubmissions();
-  }, []);
+  }, [isAuthenticated]);
 
   const loadContactData = async () => {
+    setLoading(true);
     try {
-      const data = await profileService.getProfile();
-      const mappedData = {
-        email: data.email || "",
-        linkedinUrl: data.linkedinUrl || "",
-        githubUrl: data.githubUrl || "",
-        youtubeUrl: data.youtubeUrl || "",
-        instagramUrl: data.instagramUrl || "",
-        facebookUrl: data.facebookUrl || "",
+      const data = await profileService.getProfile({ force: true });
+      const mapped = {
+        email: data?.email || "",
+        linkedinUrl: data?.linkedinUrl || "",
+        githubUrl: data?.githubUrl || "",
+        youtubeUrl: data?.youtubeUrl || "",
+        instagramUrl: data?.instagramUrl || "",
+        facebookUrl: data?.facebookUrl || "",
       };
-      setContactData(mappedData);
-      setOriginalData(mappedData);
+      setContactData(mapped);
+      setOriginalData(mapped);
     } catch (error) {
-      console.error("Failed to load contact data:", error);
-      setMessage({ type: "error", text: "Failed to load contact data" });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to load contact info."),
+      });
     } finally {
       setLoading(false);
     }
@@ -60,83 +70,93 @@ const AdminContact = () => {
   const loadSubmissions = async () => {
     try {
       const data = await adminService.getContactSubmissions();
-      setSubmissions(data || []);
+      setSubmissions(Array.isArray(data) ? data : []);
       setSelectedSubmissions([]);
     } catch (error) {
-      console.error("Failed to load submissions:", error);
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to load contact submissions."),
+      });
     }
   };
 
+  const hasChanges = JSON.stringify(contactData) !== JSON.stringify(originalData);
+  useUnsavedChangesWarning(hasChanges);
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setContactData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setContactData((prev) => ({ ...prev, [name]: value }));
+    if (message.text) setMessage({ type: "", text: "" });
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSave = async (e) => {
+    e.preventDefault();
     setMessage({ type: "", text: "" });
 
+    if (!contactData.email.trim()) {
+      setMessage({ type: "error", text: "Email is required." });
+      return;
+    }
+
+    for (const field of SOCIAL_FIELDS) {
+      const val = (contactData[field.name] || "").trim();
+      if (val && !isValidHttpOrRelativeUrl(val, { allowRelative: false })) {
+        setMessage({
+          type: "error",
+          text: `${field.label} must start with http:// or https://.`,
+        });
+        return;
+      }
+    }
+
+    setSaving(true);
     try {
-      await adminService.updateContact(contactData);
+      await adminService.updateContact({
+        email: contactData.email.trim(),
+        linkedinUrl: (contactData.linkedinUrl || "").trim(),
+        githubUrl: (contactData.githubUrl || "").trim(),
+        youtubeUrl: (contactData.youtubeUrl || "").trim(),
+        instagramUrl: (contactData.instagramUrl || "").trim(),
+        facebookUrl: (contactData.facebookUrl || "").trim(),
+      });
       setOriginalData(contactData);
       setMessage({ type: "success", text: "Contact information updated successfully!" });
-
-      // Clear success message after 3 seconds
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
     } catch (error) {
-      console.error("Failed to update contact:", error);
-      setMessage({ type: "error", text: "Failed to update contact information. Please try again." });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to update contact information."),
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteSubmission = async (submissionId) => {
-    if (!confirm("Are you sure you want to delete this submission?")) {
-      return;
-    }
-
+  const confirmDelete = async () => {
+    if (!deleteIdsTarget || deleteIdsTarget.length === 0) return;
+    setDeleting(true);
     try {
-      await adminService.bulkDeleteContactSubmissions([submissionId]);
-      setMessage({ type: "success", text: "Submission deleted successfully!" });
+      await adminService.bulkDeleteContactSubmissions(deleteIdsTarget);
+      setMessage({
+        type: "success",
+        text:
+          deleteIdsTarget.length === 1
+            ? "Submission deleted successfully!"
+            : `${deleteIdsTarget.length} submissions deleted successfully!`,
+      });
+      setDeleteIdsTarget(null);
       await loadSubmissions();
-
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
     } catch (error) {
-      console.error("Failed to delete submission:", error);
-      setMessage({ type: "error", text: "Failed to delete submission. Please try again." });
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    if (selectedSubmissions.length === 0) return;
-    if (!confirm(`Are you sure you want to delete ${selectedSubmissions.length} submissions?`)) {
-      return;
-    }
-
-    try {
-      await adminService.bulkDeleteContactSubmissions(selectedSubmissions);
-      setMessage({ type: "success", text: "Selected submissions deleted completely!" });
-      await loadSubmissions();
-
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
-    } catch (error) {
-      console.error("Failed to bulk delete:", error);
-      setMessage({ type: "error", text: "Bulk deletion failed." });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to delete submission(s)."),
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
   const toggleSelection = (id) => {
-    setSelectedSubmissions((prev) => 
+    setSelectedSubmissions((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
@@ -149,319 +169,265 @@ const AdminContact = () => {
     }
   };
 
-  const hasChanges = JSON.stringify(contactData) !== JSON.stringify(originalData);
+  const switchTab = (nextTab) => {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
-  if (loading) {
+  if (authLoading || !isAuthenticated || loading) {
     return (
-      <div className="h-full bg-primary/30 py-32 flex items-center justify-center">
-        <div className="text-white text-xl">Loading contact data...</div>
+      <div className="min-h-[calc(100vh-88px)] flex items-center justify-center">
+        <div className="text-muted text-sm font-medium">Loading contact data...</div>
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return null;
-  }
-
   return (
-    <div className="h-full bg-primary/30 py-32 text-center xl:text-left overflow-visible">
-      <Circles />
-      <div className="container mx-auto h-full flex flex-col items-center xl:flex-row gap-x-6">
-        {/* Header */}
-        <div className="flex-1 flex flex-col justify-start pt-12 xl:pt-24">
-          <motion.div
-            variants={fadeIn("right", 0.2)}
-            initial="hidden"
-            animate="show"
-            className="flex items-center gap-4 mb-6"
-          >
-            <Link href="/adminKottaram"  className="z-50">
-              <button className="text-white/70 hover:text-white transition-colors">
-                <FaArrowLeft className="text-xl" />
-              </button>
-            </Link>
-            <h2 className="h2 mt-0">
-              <span className="text-accent">Contact</span> Management
-            </h2>
-          </motion.div>
-
-          <motion.p
-            variants={fadeIn("right", 0.4)}
-            initial="hidden"
-            animate="show"
-            className="max-w-[500px] mx-auto xl:mx-0 mb-6 xl:mb-12 px-2 xl:px-0 font-medium"
-          >
-            Manage your contact information and view form submissions from visitors.
-          </motion.p>
-
-          {/* Message */}
-          {message.text && (
-            <motion.div
-              variants={fadeIn("right", 0.5)}
-              initial="hidden"
-              animate="show"
-              className={`max-w-[500px] mx-auto xl:mx-0 mb-6 p-4 rounded text-sm ${
-                message.type === "success"
-                  ? "bg-green-500/20 border border-green-500 text-green-400"
-                  : "bg-red-500/20 border border-red-500 text-red-400"
-              }`}
-            >
-              {message.text}
-            </motion.div>
-          )}
-
-          {/* Tab Navigation */}
-          <motion.div
-            variants={fadeIn("right", 0.6)}
-            initial="hidden"
-            animate="show"
-            className="flex gap-2 mb-6"
-          >
-            <button
-              onClick={() => setActiveTab("info")}
-              className={`px-4 py-2 rounded-lg transition-colors ${
-                activeTab === "info"
-                  ? "bg-accent text-white"
-                  : "bg-white/10 text-white/70 hover:text-white"
-              }`}
-            >
-              Contact Info
-            </button>
-            <button
-              onClick={() => setActiveTab("submissions")}
-              className={`px-4 py-2 rounded-lg transition-colors relative ${
-                activeTab === "submissions"
-                  ? "bg-accent text-white"
-                  : "bg-white/10 text-white/70 hover:text-white"
-              }`}
-            >
-              Submissions
-              {submissions.length > 0 && (
-                <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                  {submissions.length}
-                </span>
-              )}
-            </button>
-          </motion.div>
-
-          {/* Preview Button */}
-          <motion.button
-            variants={fadeIn("right", 0.7)}
-            initial="hidden"
-            animate="show"
-            onClick={() => window.open("/contact", "_blank")}
-            className="flex items-center gap-3 bg-accent/20 hover:bg-accent/30 border border-accent/50 rounded-lg px-4 py-3 text-accent hover:text-white transition-all duration-300 max-w-[200px] mx-auto xl:mx-0"
-          >
-            <FaEye />
-            Preview Contact
-          </motion.button>
-        </div>
-
-        {/* Content */}
-        <motion.div
-          variants={fadeIn("left", 0.4)}
-          initial="hidden"
-          animate="show"
-          className="flex flex-col w-full xl:max-w-[48%] h-[600px]"
+    <AdminLayout
+      pageTitle="Contact Management"
+      headingAccent="Contact &"
+      headingRest="Submissions"
+      subtitle="Manage public social/email links and review messages sent through your portfolio."
+      backHref="/adminKottaram"
+      previewHref="/contact"
+      previewLabel="Preview Contact Page"
+      hasUnsavedChanges={hasChanges}
+      message={message}
+    >
+      {/* Tabs */}
+      <div role="tablist" aria-label="Contact sections" className="flex flex-wrap gap-2 mb-6">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "info"}
+          onClick={() => switchTab("info")}
+          className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer ${
+            activeTab === "info"
+              ? "bg-accent text-accent-ink border-accent font-semibold"
+              : "bg-secondary text-ink border-line/15 hover:border-accent/60 hover:text-accent"
+          }`}
         >
-          <div className="bg-black/20 backdrop-blur-sm border border-white/10 rounded-2xl p-8 shadow-2xl h-full overflow-y-auto">
-            {activeTab === "info" ? (
-              /* Contact Info Form */
-              <form className="flex flex-col gap-6">
-                <h3 className="text-xl font-semibold text-white mb-4">
-                  Contact Information
-                </h3>
+          Contact Info
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "submissions"}
+          onClick={() => switchTab("submissions")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer ${
+            activeTab === "submissions"
+              ? "bg-accent text-accent-ink border-accent font-semibold"
+              : "bg-secondary text-ink border-line/15 hover:border-accent/60 hover:text-accent"
+          }`}
+        >
+          <span>Submissions</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+              activeTab === "submissions"
+                ? "bg-accent-ink/20 text-accent-ink"
+                : "bg-accent/15 text-accent"
+            }`}
+          >
+            {submissions.length}
+          </span>
+        </button>
+      </div>
 
-                {/* Email Field */}
-                <div className="flex flex-col">
-                  <label
-                    htmlFor="email"
-                    className="text-white/80 text-sm mb-2 font-medium flex items-center gap-2"
-                  >
-                    <FaEnvelope className="text-sm" />
-                    Email *
+      <div className="bg-secondary/85 backdrop-blur-md border border-line/15 rounded-2xl p-6 sm:p-8 shadow-lg text-left">
+        {activeTab === "info" ? (
+          <form onSubmit={handleSave} className="space-y-5 max-w-3xl">
+            <h2 className="text-xl font-semibold text-ink">Contact &amp; Social Links</h2>
+
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="email"
+                className="text-ink/90 text-sm font-medium flex items-center gap-2"
+              >
+                <FaEnvelope className="text-accent text-xs" />
+                <span>
+                  Public Email <span className="text-accent">*</span>
+                </span>
+              </label>
+              <input
+                type="email"
+                id="email"
+                name="email"
+                value={contactData.email}
+                onChange={handleInputChange}
+                maxLength={255}
+                className="input"
+                placeholder="your.email@example.com"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {SOCIAL_FIELDS.map((field) => (
+                <div key={field.name} className="flex flex-col gap-1.5">
+                  <label htmlFor={field.name} className="text-ink/90 text-xs font-medium">
+                    {field.label}
                   </label>
                   <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    value={contactData.email}
+                    type="url"
+                    id={field.name}
+                    name={field.name}
+                    value={contactData[field.name] || ""}
                     onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                    placeholder="your.email@example.com"
-                    required
+                    maxLength={500}
+                    className="input !h-[46px] text-sm"
+                    placeholder={field.placeholder}
                   />
                 </div>
+              ))}
+            </div>
 
-                {/* Social Media & Contact Links */}
-                <div className="flex flex-col">
-                  <label className="text-white/80 text-sm mb-2 font-medium">
-                    Social Media & Contact Links
-                  </label>
-
-                  <input
-                    type="url"
-                    name="linkedinUrl"
-                    value={contactData.linkedinUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="LinkedIn URL"
-                  />
-
-                  <input
-                    type="url"
-                    name="githubUrl"
-                    value={contactData.githubUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="GitHub URL"
-                  />
-
-                  <input
-                    type="url"
-                    name="twitterUrl"
-                    value={contactData.twitterUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="Twitter URL (Optional)"
-                  />
-
-                  <input
-                    type="url"
-                    name="facebookUrl"
-                    value={contactData.facebookUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="Facebook URL"
-                  />
-
-                  <input
-                    type="url"
-                    name="youtubeUrl"
-                    value={contactData.youtubeUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="YouTube URL"
-                  />
-
-                  <input
-                    type="url"
-                    name="instagramUrl"
-                    value={contactData.instagramUrl || ""}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors mb-3"
-                    placeholder="Instagram URL"
-                  />
-                </div>
-
-
-                {/* Save Button */}
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={saving || !hasChanges}
-                  className="btn bg-accent rounded-full border border-white/50 px-8 py-3 transition-all duration-300 flex items-center justify-center overflow-hidden hover:border-cyan-950 group disabled:opacity-50 disabled:cursor-not-allowed mt-4"
-                >
-                  <span className="group-hover:translate-y-[120px] group-hover:opacity-0 transition-all duration-500">
-                    {saving ? "Saving..." : "Save Changes"}
-                  </span>
-                  <FaSave className="-translate-y-[120%] opacity-0 group-hover:flex group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 absolute text-[22px]" />
-                </button>
-
-                {/* Changes Indicator */}
-                {hasChanges && (
-                  <div className="text-yellow-400 text-sm text-center">
-                    You have unsaved changes
-                  </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line/10">
+              <div className="text-xs font-medium">
+                {hasChanges ? (
+                  <span className="text-accent">You have unsaved changes</span>
+                ) : (
+                  <span className="text-muted">All changes saved</span>
                 )}
-              </form>
-            ) : (
-              /* Submissions List */
-              <div>
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="text-xl font-semibold text-white">
-                    Form Submissions ({submissions.length})
-                  </h3>
-                  
-                  {submissions.length > 0 && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={toggleSelectAll}
-                        className="bg-white/10 hover:bg-white/20 px-3 py-1 rounded text-sm transition-colors text-white flex items-center gap-2"
-                      >
-                        <FaCheckSquare /> {selectedSubmissions.length === submissions.length ? "Deselect All" : "Select All"}
-                      </button>
-                      
-                      {selectedSubmissions.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleBulkDelete}
-                          className="bg-red-500/80 hover:bg-red-500 px-3 py-1 rounded text-sm transition-colors text-white flex items-center gap-2"
-                        >
-                          <FaTrash /> Delete ({selectedSubmissions.length})
-                        </button>
-                      )}
-                    </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {hasChanges && (
+                  <button
+                    type="button"
+                    onClick={() => setContactData(originalData)}
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-line/15 bg-primary/60 text-ink text-sm font-medium hover:border-accent/60 transition-colors cursor-pointer"
+                  >
+                    <FaUndo className="text-xs" />
+                    <span>Discard</span>
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={saving || !hasChanges}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-accent text-accent-ink font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+                >
+                  <FaSave />
+                  <span>{saving ? "Saving..." : "Save Changes"}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <div>
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+              <h2 className="text-xl font-semibold text-ink">
+                Form Submissions ({submissions.length})
+              </h2>
+
+              {submissions.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-line/15 bg-primary/60 text-ink hover:border-accent/60 hover:text-accent text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    <FaCheckSquare />
+                    <span>
+                      {selectedSubmissions.length === submissions.length
+                        ? "Deselect All"
+                        : "Select All"}
+                    </span>
+                  </button>
+
+                  {selectedSubmissions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteIdsTarget(selectedSubmissions)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-red-500/40 bg-red-500/15 text-red-600 dark:text-red-400 hover:bg-red-500/25 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <FaTrash />
+                      <span>Delete ({selectedSubmissions.length})</span>
+                    </button>
                   )}
                 </div>
+              )}
+            </div>
 
-                {submissions.length === 0 ? (
-                  <div className="text-white/60 text-center py-8">
-                    No submissions yet.
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {submissions.map((submission) => (
-                      <div
-                        key={submission.id}
-                        className="bg-black/30 rounded-lg p-4 border border-white/10 flex gap-4"
-                      >
-                        <div className="pt-1 flex items-center justify-center">
-                          <input
-                            type="checkbox"
-                            checked={selectedSubmissions.includes(submission.id)}
-                            onChange={() => toggleSelection(submission.id)}
-                            className="w-5 h-5 rounded cursor-pointer border-2 border-white/50 text-accent focus:ring-accent accent-accent transition-all"
-                            style={{ accentColor: '#f13024' }}
-                          />
+            {submissions.length === 0 ? (
+              <div className="text-muted text-center py-10 text-sm">
+                No contact submissions yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {submissions.map((submission) => (
+                  <div
+                    key={submission.id}
+                    className="bg-primary/60 rounded-xl p-4 sm:p-5 border border-line/10 flex gap-4 items-start"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select message from ${submission.name}`}
+                      checked={selectedSubmissions.includes(submission.id)}
+                      onChange={() => toggleSelection(submission.id)}
+                      className="mt-1 w-4 h-4 rounded cursor-pointer accent-amber-600 dark:accent-amber-500"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-start justify-between gap-2 mb-2.5">
+                        <div>
+                          <h3 className="text-ink font-semibold text-base">
+                            {submission.name}
+                          </h3>
+                          <p className="text-accent text-xs sm:text-sm font-medium">
+                            {submission.email}
+                          </p>
+                          {submission.createdAt && (
+                            <p className="text-muted text-xs mt-0.5">
+                              {new Date(submission.createdAt).toLocaleString()}
+                            </p>
+                          )}
                         </div>
-                        <div className="flex-1">
-                          <div className="flex items-start justify-between mb-3">
-                            <div>
-                              <h4 className="text-white font-medium">
-                                {submission.name}
-                              </h4>
-                              <p className="text-accent text-sm">{submission.email}</p>
-                              <p className="text-white/50 text-xs">
-                                {new Date(submission.createdAt).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <button
-                              onClick={() => handleDeleteSubmission(submission.id)}
-                              className="text-red-400 hover:text-red-300 transition-colors p-2"
-                            >
-                              <FaTrash />
-                            </button>
-                          </div>
-                          <div className="text-white/80 text-sm">
-                            <strong>Subject:</strong> {submission.subject}
-                          </div>
-                          <div className="text-white/70 text-sm mt-2">
-                            <strong>Message:</strong>
-                            <p className="mt-1 whitespace-pre-wrap">{submission.message}</p>
-                          </div>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteIdsTarget([submission.id])}
+                          aria-label={`Delete submission from ${submission.name}`}
+                          className="p-2 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/15 transition-colors cursor-pointer"
+                        >
+                          <FaTrash className="text-xs" />
+                        </button>
                       </div>
-                    ))}
+
+                      {submission.subject && (
+                        <div className="text-ink/90 text-sm mb-1.5">
+                          <span className="font-semibold">Subject:</span> {submission.subject}
+                        </div>
+                      )}
+
+                      <div className="text-muted text-sm whitespace-pre-wrap leading-relaxed">
+                        {submission.message}
+                      </div>
+                    </div>
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>
-        </motion.div>
+        )}
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteIdsTarget && deleteIdsTarget.length > 0)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteIdsTarget(null);
+        }}
+        title="Delete Submission(s)"
+        description={`Are you sure you want to permanently delete ${
+          deleteIdsTarget?.length === 1
+            ? "this submission"
+            : `${deleteIdsTarget?.length || 0} submissions`
+        }?`}
+        confirmLabel="Delete"
+        isBusy={deleting}
+        onConfirm={confirmDelete}
+      />
+    </AdminLayout>
   );
 };
 

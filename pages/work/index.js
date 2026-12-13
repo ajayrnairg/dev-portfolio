@@ -33,6 +33,8 @@ const Work = ({ initialWorkData }) => {
     };
   }, []);
 
+  const sectionTitle = (workData?.title || "Featured Engineering").trim();
+
   return (
     <div className="min-h-screen xl:h-full bg-primary/30 py-6 xl:py-20 pb-28 xl:pb-8 flex items-center relative">
       <Head>
@@ -43,7 +45,7 @@ const Work = ({ initialWorkData }) => {
         />
       </Head>
       <Circles />
-      <div className="container mx-auto relative z-10">
+      <div className="container mx-auto xl:pr-20 relative z-10">
         <div className="flex flex-col xl:flex-row gap-x-8 gap-y-6 items-center">
           {/* text */}
           <div className="text-center flex xl:w-[32vw] flex-col lg:text-left">
@@ -53,7 +55,7 @@ const Work = ({ initialWorkData }) => {
               animate="show"
               className="h2 xl:mt-6"
             >
-              Featured Engineering <span className="text-accent">.</span>
+              {sectionTitle} <span className="text-accent">.</span>
             </motion.h2>
             <motion.p
               variants={fadeIn("up", 0.14)}
@@ -86,7 +88,7 @@ export async function getStaticProps() {
     props: {
       initialWorkData: initialWorkData || null,
     },
-    revalidate: 3600,
+    revalidate: 60,
   };
 }
 

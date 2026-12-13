@@ -7,7 +7,8 @@ const Circles = () => {
         src="/circles.png"
         width={260}
         height={200}
-        className="w-full h-full"
+        priority
+        className="w-full h-auto"
         alt="Decorative rings"
       />
     </div>

@@ -71,7 +71,7 @@ npm install
 
 ### 2. Environment Variables (Optional)
 
-By default, `services/apiClient.js` connects to `https://portfolio-backend-fsqx.onrender.com`. To point to a local backend instead, create `.env.local`:
+In local development (`npm run dev`), `services/apiClient.js` and `lib/backendConfig.js` automatically point to `http://localhost:8080`, while production builds (`next build`) automatically point to `https://portfolio-backend-fsqx.onrender.com`. To override either environment, create `.env.local`:
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8080

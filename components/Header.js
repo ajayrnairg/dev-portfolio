@@ -7,9 +7,13 @@ import Socials from "../components/Socials";
 import ThemeButton from "../components/ThemeButton";
 import { profileService } from "../services";
 
-const Header = () => {
+const Header = ({ isAuthOrAdminRoute }) => {
   const router = useRouter();
-  const isAdminRoute = router.pathname.startsWith("/adminKottaram");
+  const hideVisitorActions =
+    typeof isAuthOrAdminRoute === "boolean"
+      ? isAuthOrAdminRoute
+      : router.pathname.startsWith("/adminKottaram") ||
+        router.pathname.startsWith("/anuvadamForEntering");
   const [isDownloading, setIsDownloading] = useState(false);
 
   const handleResumeDownload = async (e) => {
@@ -26,10 +30,13 @@ const Header = () => {
   };
 
   return (
-    <header className="relative xl:absolute z-30 w-full flex items-center px-4 md:px-8 xl:px-0 xl:h-[82px] pointer-events-none">
+    <header
+      className={`${
+        hideVisitorActions ? "relative" : "relative xl:absolute"
+      } z-30 w-full flex items-center px-4 md:px-8 xl:px-0 xl:h-[82px] pointer-events-none`}
+    >
       <div className="container mx-auto">
         <div className="flex flex-col sm:flex-row justify-between items-center gap-y-3 py-4 xl:py-5">
-          {/* Theme-adaptive typographic wordmark */}
           <Link
             href="/"
             className="pointer-events-auto flex items-baseline gap-1 text-2xl md:text-[26px] font-bold tracking-tight text-ink hover:opacity-90 transition-opacity"
@@ -38,10 +45,9 @@ const Header = () => {
             <span className="text-accent text-3xl leading-none">.</span>
           </Link>
 
-          {/* socials + resume button + theme toggle */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 pointer-events-auto">
-            {!isAdminRoute && <Socials />}
-            {!isAdminRoute && (
+            {!hideVisitorActions && <Socials />}
+            {!hideVisitorActions && (
               <button
                 type="button"
                 onClick={handleResumeDownload}

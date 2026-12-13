@@ -7,8 +7,9 @@ const Bulb = () => {
         src="/bulb.png"
         width={260}
         height={200}
+        priority
         alt="Decorative glow"
-        className="w-full h-full"
+        style={{ width: "100%", height: "auto" }}
       />
     </div>
   );

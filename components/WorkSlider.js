@@ -10,83 +10,36 @@ import { Dialog, Flex, Button } from "@radix-ui/themes";
 import Image from "next/image";
 import { BsArrowRight } from "react-icons/bs";
 import { HiXMark } from "react-icons/hi2";
-
-import { FaGithub, FaJava, FaVideo } from "react-icons/fa";
-import { IoNewspaperOutline } from "react-icons/io5";
+import { FaGithub } from "react-icons/fa";
 import {
-  SiCss3,
-  SiExpress,
-  SiGithubactions,
-  SiGooglechrome,
-  SiGooglecolab,
-  SiHtml5,
-  SiKeras,
-  SiMicrosoftazure,
-  SiMicrosoftteams,
-  SiMongodb,
-  SiMysql,
   SiNextdotjs,
-  SiNodedotjs,
-  SiPandas,
-  SiPhp,
-  SiPostgresql,
-  SiPowerbi,
-  SiPython,
   SiReact,
   SiSpringboot,
-  SiStmicroelectronics,
+  SiPostgresql,
+  SiMicrosoftazure,
+  SiPython,
+  SiPandas,
+  SiGooglecolab,
+  SiPowerbi,
+  SiMicrosoftteams,
+  SiGooglechrome,
+  SiMongodb,
+  SiExpress,
+  SiNodedotjs,
 } from "react-icons/si";
-import { VscLiveShare } from "react-icons/vsc";
-
-const techStackMeta = {
-  SiNextdotjs: { icon: SiNextdotjs, label: "Next.js" },
-  SiReact: { icon: SiReact, label: "React" },
-  FaJava: { icon: FaJava, label: "Java" },
-  SiSpringboot: { icon: SiSpringboot, label: "Spring Boot" },
-  SiPostgresql: { icon: SiPostgresql, label: "PostgreSQL" },
-  SiPython: { icon: SiPython, label: "Python" },
-  SiMicrosoftazure: { icon: SiMicrosoftazure, label: "Azure" },
-  SiPandas: { icon: SiPandas, label: "Pandas" },
-  SiGooglecolab: { icon: SiGooglecolab, label: "Colab" },
-  SiPowerbi: { icon: SiPowerbi, label: "Power BI" },
-  SiMicrosoftteams: { icon: SiMicrosoftteams, label: "MS Teams" },
-  SiGooglechrome: { icon: SiGooglechrome, label: "Chrome" },
-  SiMongodb: { icon: SiMongodb, label: "MongoDB" },
-  SiExpress: { icon: SiExpress, label: "Express" },
-  SiNodedotjs: { icon: SiNodedotjs, label: "Node.js" },
-  SiHtml5: { icon: SiHtml5, label: "HTML5" },
-  SiCss3: { icon: SiCss3, label: "CSS3" },
-  SiPhp: { icon: SiPhp, label: "PHP" },
-  SiMysql: { icon: SiMysql, label: "MySQL" },
-  SiKeras: { icon: SiKeras, label: "Keras" },
-  SiGithubactions: { icon: SiGithubactions, label: "GitHub Actions" },
-  SiStmicroelectronics: { icon: SiStmicroelectronics, label: "Embedded" },
-};
-
-const getLinkIcon = (title) => {
-  switch ((title || "").toLowerCase()) {
-    case "view code":
-      return FaGithub;
-    case "live demo":
-      return VscLiveShare;
-    case "video demo":
-      return FaVideo;
-    case "research paper":
-      return IoNewspaperOutline;
-    default:
-      return FaGithub;
-  }
-};
+import { FaJava } from "react-icons/fa";
+import { TECH_STACK_META, getCtaIconComponent } from "../lib/icons";
+import { sanitizeUrl } from "../lib/urlUtils";
 
 const getTechStackItems = (techStackArray) => {
   if (!Array.isArray(techStackArray)) return [];
   return techStackArray
     .map((tech) => {
       if (typeof tech === "function") {
-        const entry = Object.values(techStackMeta).find((m) => m.icon === tech);
+        const entry = Object.values(TECH_STACK_META).find((m) => m.icon === tech);
         return { icon: tech, label: entry?.label || "Tech" };
       }
-      const meta = techStackMeta[tech];
+      const meta = TECH_STACK_META[tech];
       return meta ? { icon: meta.icon, label: meta.label } : null;
     })
     .filter(Boolean);
@@ -144,8 +97,17 @@ const workSlides = {
 const WorkSlider = ({ projects }) => {
   const hasApiProjects = Array.isArray(projects) && projects.length > 0;
 
-  const ProjectCard = ({ project }) => {
+  const ProjectCard = ({ project, isPriority = false }) => {
     const techs = getTechStackItems(project.techStack || []);
+    const safeThumb =
+      sanitizeUrl(project.thumbnailPath || project.path, { allowRelative: true }) ||
+      "/thumb1.jpg";
+    const safeLinks = (project.ctaLinks || [])
+      .map((link) => ({
+        ...link,
+        safeUrl: sanitizeUrl(link.url),
+      }))
+      .filter((link) => Boolean(link.safeUrl));
 
     return (
       <Dialog.Root>
@@ -156,16 +118,16 @@ const WorkSlider = ({ projects }) => {
           >
             <div className="w-full aspect-[5/3] relative overflow-hidden">
               <Image
-                src={project.thumbnailPath || project.path || "/thumb1.jpg"}
+                src={safeThumb}
                 width={500}
                 height={300}
-                alt={project.title}
+                priority={isPriority}
+                unoptimized={safeThumb.startsWith("http")}
+                alt={project.title || "Project thumbnail"}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              {/* Persistent subtle bottom scrim so title is always readable on touch & desktop */}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10 group-hover:from-black/95 group-hover:via-black/65 transition-all duration-300" />
 
-              {/* Always-visible title & view details cue */}
               <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 flex flex-col gap-1">
                 <div className="text-xs sm:text-sm md:text-base font-semibold text-white leading-snug line-clamp-2">
                   {project.title}
@@ -198,7 +160,6 @@ const WorkSlider = ({ projects }) => {
             </Dialog.Close>
           </div>
 
-          {/* Tech Stack Row with visible labels */}
           <Flex
             gap="2"
             wrap="wrap"
@@ -219,9 +180,7 @@ const WorkSlider = ({ projects }) => {
                 );
               })
             ) : (
-              <span className="text-muted text-sm">
-                No technologies listed
-              </span>
+              <span className="text-muted text-sm">No technologies listed</span>
             )}
           </Flex>
 
@@ -229,28 +188,26 @@ const WorkSlider = ({ projects }) => {
             {project.description}
           </Dialog.Description>
 
-          {/* Action Buttons Row */}
           <Flex gap="3" wrap="wrap">
-            {project.ctaLinks && project.ctaLinks.length > 0 ? (
-              project.ctaLinks.map((link, index) => {
+            {safeLinks.length > 0 ? (
+              safeLinks.map((link, index) => {
+                const displayTitle = link.title || link.label || "View Link";
                 const iconComponent =
                   typeof link.icon === "function"
                     ? link.icon
-                    : getLinkIcon(link.title || link.label);
-
-                const displayTitle = link.title || link.label;
-                const linkUrl = link.url || "#";
+                    : getCtaIconComponent(link.icon || link.iconName, displayTitle);
 
                 return (
-                  <Button
-                    key={index}
-                    variant="solid"
-                    color="amber"
-                    className="cursor-pointer"
-                    onClick={() => window.open(linkUrl, "_blank", "noopener,noreferrer")}
-                  >
-                    {React.createElement(iconComponent)}
-                    {displayTitle}
+                  <Button key={index} variant="solid" color="amber" asChild>
+                    <a
+                      href={link.safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cursor-pointer"
+                    >
+                      {React.createElement(iconComponent)}
+                      {displayTitle}
+                    </a>
                   </Button>
                 );
               })
@@ -289,7 +246,11 @@ const WorkSlider = ({ projects }) => {
                 {projects
                   .slice(slideIndex * 4, (slideIndex + 1) * 4)
                   .map((project, index) => (
-                    <ProjectCard key={index} project={project} />
+                    <ProjectCard
+                      key={project.id || index}
+                      project={project}
+                      isPriority={slideIndex === 0 && index === 0}
+                    />
                   ))}
               </div>
             </SwiperSlide>
@@ -298,7 +259,11 @@ const WorkSlider = ({ projects }) => {
             <SwiperSlide key={slideIndex}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {slide.images.map((image, index) => (
-                  <ProjectCard key={index} project={image} />
+                  <ProjectCard
+                    key={index}
+                    project={image}
+                    isPriority={slideIndex === 0 && index === 0}
+                  />
                 ))}
               </div>
             </SwiperSlide>

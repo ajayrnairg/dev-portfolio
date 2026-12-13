@@ -2,9 +2,15 @@
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
-  eslint:{
+  eslint: {
     ignoreDuringBuilds: true,
-  }
-}
+  },
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "localhost" },
+    ],
+  },
+};
 
-module.exports = nextConfig
+module.exports = nextConfig;

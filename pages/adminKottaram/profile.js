@@ -1,271 +1,257 @@
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { fadeIn } from "../../variants";
-import Circles from "../../components/Circles";
-import { authService, profileService, adminService } from "../../services";
-import Link from "next/link";
-import { FaArrowLeft, FaSave, FaEye } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaExternalLinkAlt, FaSave, FaUndo } from "react-icons/fa";
+import AdminLayout from "../../components/admin/AdminLayout";
+import { useAdminAuth } from "../../hooks/useAdminAuth";
+import { useUnsavedChangesWarning } from "../../hooks/useUnsavedChangesWarning";
+import { adminService, extractApiError, profileService } from "../../services";
+import { isValidHttpOrRelativeUrl, sanitizeUrl } from "../../lib/urlUtils";
+
+const EMPTY_PROFILE = {
+  name: "",
+  headline: "",
+  subHeadline: "",
+  resumeUrl: "",
+};
 
 const AdminProfile = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { isAuthenticated, loading: authLoading } = useAdminAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [profileData, setProfileData] = useState({
-    name: "",
-    headline: "",
-    subHeadline: "",
-    resumeUrl: "",
-  });
-  const [originalData, setOriginalData] = useState({});
+  const [profileData, setProfileData] = useState(EMPTY_PROFILE);
+  const [originalData, setOriginalData] = useState(EMPTY_PROFILE);
+  const [preservedContact, setPreservedContact] = useState({});
   const [message, setMessage] = useState({ type: "", text: "" });
 
   useEffect(() => {
-    // Check authentication
-    if (!authService.isAuthenticated()) {
-      window.location.href = "/login";
-      return;
-    }
-
-    setIsAuthenticated(true);
+    if (!isAuthenticated) return;
     loadProfileData();
-  }, []);
+  }, [isAuthenticated]);
 
   const loadProfileData = async () => {
+    setLoading(true);
     try {
-      const data = await profileService.getProfile();
-      setProfileData(data);
-      setOriginalData(data);
+      const data = await profileService.getProfile({ force: true });
+      const mapped = {
+        name: data?.name || "",
+        headline: data?.headline || "",
+        subHeadline: data?.subHeadline || "",
+        resumeUrl: data?.resumeUrl || "",
+      };
+      setProfileData(mapped);
+      setOriginalData(mapped);
+      setPreservedContact({
+        email: data?.email || null,
+        linkedinUrl: data?.linkedinUrl || null,
+        githubUrl: data?.githubUrl || null,
+        youtubeUrl: data?.youtubeUrl || null,
+        instagramUrl: data?.instagramUrl || null,
+        facebookUrl: data?.facebookUrl || null,
+      });
     } catch (error) {
-      console.error("Failed to load profile:", error);
-      setMessage({ type: "error", text: "Failed to load profile data" });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to load profile data."),
+      });
     } finally {
       setLoading(false);
     }
   };
 
+  const hasChanges = JSON.stringify(profileData) !== JSON.stringify(originalData);
+  useUnsavedChangesWarning(hasChanges);
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setProfileData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setProfileData((prev) => ({ ...prev, [name]: value }));
+    if (message.text) setMessage({ type: "", text: "" });
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSave = async (e) => {
+    e.preventDefault();
     setMessage({ type: "", text: "" });
 
+    if (!profileData.name.trim() || !profileData.headline.trim() || !profileData.subHeadline.trim()) {
+      setMessage({ type: "error", text: "Name, headline, and sub headline are required." });
+      return;
+    }
+    if (!isValidHttpOrRelativeUrl(profileData.resumeUrl, { allowRelative: true })) {
+      setMessage({ type: "error", text: "Please enter a valid http(s) Resume URL." });
+      return;
+    }
+
+    setSaving(true);
     try {
-      await adminService.updateProfile(profileData);
+      await adminService.updateProfile({
+        ...preservedContact,
+        name: profileData.name.trim(),
+        headline: profileData.headline.trim(),
+        subHeadline: profileData.subHeadline.trim(),
+        resumeUrl: profileData.resumeUrl.trim(),
+      });
       setOriginalData(profileData);
       setMessage({ type: "success", text: "Profile updated successfully!" });
-
-      // Clear success message after 3 seconds
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
     } catch (error) {
-      console.error("Failed to update profile:", error);
-      setMessage({ type: "error", text: "Failed to update profile. Please try again." });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to update profile. Please try again."),
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const hasChanges = JSON.stringify(profileData) !== JSON.stringify(originalData);
+  const safeResumePreview = sanitizeUrl(profileData.resumeUrl);
+  const subHeadlineLen = (profileData.subHeadline || "").length;
 
-  if (loading) {
+  if (authLoading || !isAuthenticated || loading) {
     return (
-      <div className="h-full bg-primary/30 py-32 flex items-center justify-center">
-        <div className="text-white text-xl">Loading profile data...</div>
+      <div className="min-h-[calc(100vh-88px)] flex items-center justify-center">
+        <div className="text-muted text-sm font-medium">Loading profile data...</div>
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return null;
-  }
-
   return (
-    <div className="h-full bg-primary/30 py-32 text-center xl:text-left overflow-visible">
-      <Circles />
-      <div className="container mx-auto h-full flex flex-col items-center xl:flex-row gap-x-6">
-        {/* Header */}
-        <div className="flex-1 flex flex-col justify-start pt-12 xl:pt-24">
-          <motion.div
-            variants={fadeIn("right", 0.2)}
-            initial="hidden"
-            animate="show"
-            className="flex items-center gap-4 mb-6"
-          >
-            <Link href="/adminKottaram" className="z-50">
-              <button className="text-white/70 hover:text-white transition-colors">
-                <FaArrowLeft className="text-xl" />
-              </button>
-            </Link>
-            <h2 className="h2 mt-0">
-              <span className="text-accent">Profile</span> Management
-            </h2>
-          </motion.div>
-
-          <motion.p
-            variants={fadeIn("right", 0.4)}
-            initial="hidden"
-            animate="show"
-            className="max-w-[500px] mx-auto xl:mx-0 mb-6 xl:mb-12 px-2 xl:px-0 font-medium"
-          >
-            Update your hero section content. This appears on your homepage
-            and represents your professional identity.
-          </motion.p>
-
-          {/* Message */}
-          {message.text && (
-            <motion.div
-              variants={fadeIn("right", 0.5)}
-              initial="hidden"
-              animate="show"
-              className={`max-w-[500px] mx-auto xl:mx-0 mb-6 p-4 rounded text-sm ${
-                message.type === "success"
-                  ? "bg-green-500/20 border border-green-500 text-green-400"
-                  : "bg-red-500/20 border border-red-500 text-red-400"
-              }`}
-            >
-              {message.text}
-            </motion.div>
-          )}
-
-          {/* Preview Button */}
-          <motion.button
-            variants={fadeIn("right", 0.6)}
-            initial="hidden"
-            animate="show"
-            onClick={() => window.open("/", "_blank")}
-            className="flex items-center gap-3 bg-accent/20 hover:bg-accent/30 border border-accent/50 rounded-lg px-4 py-3 text-accent hover:text-white transition-all duration-300 max-w-[200px] mx-auto xl:mx-0"
-          >
-            <FaEye />
-            Preview Site
-          </motion.button>
-        </div>
-
-        {/* Form */}
-        <motion.div
-          variants={fadeIn("left", 0.4)}
-          initial="hidden"
-          animate="show"
-          className="flex flex-col w-full xl:max-w-[48%] h-[600px]"
-        >
-          <div className="bg-black/20 backdrop-blur-sm border border-white/10 rounded-2xl p-8 shadow-2xl h-full overflow-y-auto">
-            <form className="flex flex-col gap-6">
-              {/* Name Field */}
-              <div className="flex flex-col">
-                <label
-                  htmlFor="name"
-                  className="text-white/80 text-sm mb-2 font-medium"
-                >
-                  Full Name *
-                </label>
-                <input
-                  type="text"
-                  id="name"
-                  name="name"
-                  value={profileData.name}
-                  onChange={handleInputChange}
-                  className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                  placeholder="Your full name"
-                  required
-                />
-              </div>
-
-              {/* Headline Field */}
-              <div className="flex flex-col">
-                <label
-                  htmlFor="headline"
-                  className="text-white/80 text-sm mb-2 font-medium"
-                >
-                  Headline *
-                </label>
-                <input
-                  type="text"
-                  id="headline"
-                  name="headline"
-                  value={profileData.headline}
-                  onChange={handleInputChange}
-                  className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                  placeholder="e.g., Senior Full Stack Developer"
-                  required
-                />
-              </div>
-
-              {/* Sub Headline Field */}
-              <div className="flex flex-col">
-                <label
-                  htmlFor="subHeadline"
-                  className="text-white/80 text-sm mb-2 font-medium"
-                >
-                  Sub Headline *
-                </label>
-                <textarea
-                  id="subHeadline"
-                  name="subHeadline"
-                  value={profileData.subHeadline}
-                  onChange={handleInputChange}
-                  rows={4}
-                  className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors resize-none"
-                  placeholder="Brief description of your expertise and experience"
-                  required
-                />
-                <div className="text-white/40 text-xs mt-1">
-                  {profileData.subHeadline.length}/200 characters
-                </div>
-              </div>
-
-              {/* Resume URL Field */}
-              <div className="flex flex-col">
-                <label
-                  htmlFor="resumeUrl"
-                  className="text-white/80 text-sm mb-2 font-medium"
-                >
-                  Resume URL *
-                </label>
-                <input
-                  type="url"
-                  id="resumeUrl"
-                  name="resumeUrl"
-                  value={profileData.resumeUrl}
-                  onChange={handleInputChange}
-                  className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                  placeholder="https://cloudinary.com/your-resume.pdf"
-                  required
-                />
-                <div className="text-white/40 text-xs mt-1">
-                  Link to your resume hosted on Cloudinary or similar service
-                </div>
-              </div>
-
-              {/* Save Button */}
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving || !hasChanges}
-                className="btn bg-accent rounded-full border border-white/50 px-8 py-3 transition-all duration-300 flex items-center justify-center overflow-hidden hover:border-cyan-950 group disabled:opacity-50 disabled:cursor-not-allowed mt-4"
-              >
-                <span className="group-hover:translate-y-[120px] group-hover:opacity-0 transition-all duration-500">
-                  {saving ? "Saving..." : "Save Changes"}
-                </span>
-                <FaSave className="-translate-y-[120%] opacity-0 group-hover:flex group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 absolute text-[22px]" />
-              </button>
-
-              {/* Changes Indicator */}
-              {hasChanges && (
-                <div className="text-yellow-400 text-sm text-center">
-                  You have unsaved changes
-                </div>
-              )}
-            </form>
+    <AdminLayout
+      pageTitle="Profile Management"
+      headingAccent="Profile"
+      headingRest="Management"
+      subtitle="Update your homepage hero headline, bio summary, and resume PDF link."
+      backHref="/adminKottaram"
+      previewHref="/"
+      previewLabel="Preview Homepage"
+      hasUnsavedChanges={hasChanges}
+      message={message}
+    >
+      <div className="bg-secondary/85 backdrop-blur-md border border-line/15 rounded-2xl p-6 sm:p-8 shadow-lg max-w-3xl">
+        <form onSubmit={handleSave} className="flex flex-col gap-6 text-left">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="name" className="text-ink/90 text-sm font-medium">
+              Full Name <span className="text-accent">*</span>
+            </label>
+            <input
+              type="text"
+              id="name"
+              name="name"
+              value={profileData.name}
+              onChange={handleInputChange}
+              maxLength={255}
+              className="input"
+              placeholder="Your full name"
+              required
+            />
           </div>
-        </motion.div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="headline" className="text-ink/90 text-sm font-medium">
+              Headline <span className="text-accent">*</span>
+            </label>
+            <input
+              type="text"
+              id="headline"
+              name="headline"
+              value={profileData.headline}
+              onChange={handleInputChange}
+              maxLength={255}
+              className="input"
+              placeholder="e.g., Transforming Ideas Into Scalable Architecture"
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="subHeadline" className="text-ink/90 text-sm font-medium">
+                Sub Headline <span className="text-accent">*</span>
+              </label>
+              <span
+                className={`text-xs ${
+                  subHeadlineLen > 450 ? "text-amber-500" : "text-muted"
+                }`}
+              >
+                {subHeadlineLen}/500 characters
+              </span>
+            </div>
+            <textarea
+              id="subHeadline"
+              name="subHeadline"
+              value={profileData.subHeadline}
+              onChange={handleInputChange}
+              rows={4}
+              maxLength={500}
+              className="textarea !h-auto"
+              placeholder="Brief description of your expertise and experience"
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="resumeUrl" className="text-ink/90 text-sm font-medium">
+                Resume URL <span className="text-accent">*</span>
+              </label>
+              {safeResumePreview && (
+                <a
+                  href={safeResumePreview}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                >
+                  <span>Open current PDF</span>
+                  <FaExternalLinkAlt className="text-[10px]" />
+                </a>
+              )}
+            </div>
+            <input
+              type="url"
+              id="resumeUrl"
+              name="resumeUrl"
+              value={profileData.resumeUrl}
+              onChange={handleInputChange}
+              maxLength={1000}
+              className="input"
+              placeholder="https://res.cloudinary.com/.../resume.pdf"
+              required
+            />
+            <p className="text-muted text-xs">
+              Public Resume downloads on the header track analytics and serve from this URL.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line/10">
+            <div className="text-xs font-medium">
+              {hasChanges ? (
+                <span className="text-accent">You have unsaved changes</span>
+              ) : (
+                <span className="text-muted">All changes saved</span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {hasChanges && (
+                <button
+                  type="button"
+                  onClick={() => setProfileData(originalData)}
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-line/15 bg-primary/60 text-ink text-sm font-medium hover:border-accent/60 transition-colors cursor-pointer"
+                >
+                  <FaUndo className="text-xs" />
+                  <span>Discard</span>
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={saving || !hasChanges}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-accent text-accent-ink font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+              >
+                <FaSave className="text-sm" />
+                <span>{saving ? "Saving..." : "Save Changes"}</span>
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
-    </div>
+    </AdminLayout>
   );
 };
 

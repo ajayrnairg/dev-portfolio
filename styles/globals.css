@@ -79,8 +79,18 @@
   body {
     @apply bg-primary text-ink overflow-x-hidden xl:overflow-hidden leading-relaxed transition-colors duration-300;
   }
+  html.admin-scroll-html,
+  body.admin-scroll-body {
+    height: auto !important;
+    min-height: 100%;
+    overflow-y: visible !important;
+    overflow-x: clip !important;
+  }
   .page {
     @apply w-full min-h-screen xl:h-screen xl:overflow-hidden;
+  }
+  .admin-page {
+    @apply w-full min-h-screen;
   }
   .h1 {
     @apply text-[32px] leading-tight md:text-[48px] xl:text-[54px] xl:leading-[1.15] mb-5 md:mb-6 font-semibold text-ink;

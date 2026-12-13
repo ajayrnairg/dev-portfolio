@@ -1,105 +1,127 @@
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { fadeIn } from "../../variants";
-import Circles from "../../components/Circles";
-import { authService, workService, adminService } from "../../services";
-import Link from "next/link";
-import { FaArrowLeft, FaSave, FaEye, FaPlus, FaTrash, FaEdit } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaEdit, FaPlus, FaSave, FaTrash, FaTimes } from "react-icons/fa";
+import AdminLayout from "../../components/admin/AdminLayout";
+import ConfirmDialog from "../../components/admin/ConfirmDialog";
+import { useAdminAuth } from "../../hooks/useAdminAuth";
+import { useUnsavedChangesWarning } from "../../hooks/useUnsavedChangesWarning";
+import { adminService, extractApiError, workService } from "../../services";
+import { CTA_ICON_OPTIONS, TECH_STACK_LIST, TECH_STACK_META } from "../../lib/icons";
+import { isValidHttpOrRelativeUrl, sanitizeUrl } from "../../lib/urlUtils";
+
+const EMPTY_PROJECT_FORM = {
+  title: "",
+  description: "",
+  thumbnailPath: "",
+  techStack: [],
+  ctaLinks: [],
+};
 
 const AdminWork = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { isAuthenticated, loading: authLoading } = useAdminAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingIntro, setSavingIntro] = useState(false);
   const [projects, setProjects] = useState([]);
+  const [workIntro, setWorkIntro] = useState({ title: "", description: "" });
+  const [origWorkIntro, setOrigWorkIntro] = useState({ title: "", description: "" });
   const [editingProject, setEditingProject] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState(EMPTY_PROJECT_FORM);
+  const [origFormData, setOrigFormData] = useState(EMPTY_PROJECT_FORM);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    thumbnailPath: "",
-    techStack: [],
-    ctaLinks: [],
-  });
-
-  const AVAILABLE_TECHS = [
-    { label: "Next.js", value: "SiNextdotjs" },
-    { label: "React", value: "SiReact" },
-    { label: "Java", value: "FaJava" },
-    { label: "Spring Boot", value: "SiSpringboot" },
-    { label: "PostgreSQL", value: "SiPostgresql" },
-    { label: "Python", value: "SiPython" },
-    { label: "Azure", value: "SiMicrosoftazure" },
-    { label: "Pandas", value: "SiPandas" },
-    { label: "Google Colab", value: "SiGooglecolab" },
-    { label: "Power BI", value: "SiPowerbi" },
-    { label: "MS Teams", value: "SiMicrosoftteams" },
-    { label: "Chrome", value: "SiGooglechrome" },
-    { label: "MongoDB", value: "SiMongodb" },
-    { label: "Express", value: "SiExpress" },
-    { label: "Node.js", value: "SiNodedotjs" },
-    { label: "HTML5", value: "SiHtml5" },
-    { label: "CSS3", value: "SiCss3" },
-    { label: "PHP", value: "SiPhp" },
-    { label: "MySQL", value: "SiMysql" },
-    { label: "Keras", value: "SiKeras" },
-    { label: "GitHub Actions", value: "SiGithubactions" },
-  ];
-
   useEffect(() => {
-    // Check authentication
-    if (!authService.isAuthenticated()) {
-      window.location.href = "/login";
-      return;
-    }
+    if (!isAuthenticated) return;
+    loadWorkData();
+  }, [isAuthenticated]);
 
-    setIsAuthenticated(true);
-    loadProjects();
-  }, []);
-
-  const loadProjects = async () => {
+  const loadWorkData = async () => {
+    setLoading(true);
     try {
-      const data = await workService.getProjects();
-      setProjects(data);
+      const data = await workService.getWork();
+      setProjects(data?.projects || []);
+      const intro = {
+        title: data?.title || "Featured Engineering",
+        description: data?.description || "",
+      };
+      setWorkIntro(intro);
+      setOrigWorkIntro(intro);
     } catch (error) {
-      console.error("Failed to load projects:", error);
-      setMessage({ type: "error", text: "Failed to load projects" });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to load projects."),
+      });
     } finally {
       setLoading(false);
     }
   };
 
+  const isIntroDirty =
+    JSON.stringify(workIntro) !== JSON.stringify(origWorkIntro);
+  const isProjectDirty =
+    showForm && JSON.stringify(formData) !== JSON.stringify(origFormData);
+  useUnsavedChangesWarning(isIntroDirty || isProjectDirty);
+
+  const handleSaveIntro = async (e) => {
+    e.preventDefault();
+    if (!workIntro.title.trim() || !workIntro.description.trim()) {
+      setMessage({ type: "error", text: "Work section title and description are required." });
+      return;
+    }
+    setSavingIntro(true);
+    setMessage({ type: "", text: "" });
+    try {
+      await adminService.updateWorkSection({
+        title: workIntro.title.trim(),
+        description: workIntro.description.trim(),
+      });
+      setOrigWorkIntro(workIntro);
+      setMessage({ type: "success", text: "Work section intro updated!" });
+    } catch (error) {
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to update Work section intro."),
+      });
+    } finally {
+      setSavingIntro(false);
+    }
+  };
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const toggleTech = (techValue) => {
     setFormData((prev) => {
       const current = prev.techStack || [];
-      if (current.includes(techValue)) {
-        return { ...prev, techStack: current.filter((t) => t !== techValue) };
-      } else {
-        return { ...prev, techStack: [...current, techValue] };
-      }
+      return current.includes(techValue)
+        ? { ...prev, techStack: current.filter((t) => t !== techValue) }
+        : { ...prev, techStack: [...current, techValue] };
     });
   };
 
   const addCtaLink = () => {
     setFormData((prev) => ({
       ...prev,
-      ctaLinks: [...(prev.ctaLinks || []), { label: "", url: "", iconName: "FaGithub" }],
+      ctaLinks: [
+        ...(prev.ctaLinks || []),
+        { label: "View Code", iconName: "FaGithub", url: "" },
+      ],
     }));
   };
 
   const updateCtaLink = (index, field, value) => {
     setFormData((prev) => {
       const links = [...prev.ctaLinks];
-      links[index] = { ...links[index], [field]: value };
+      const next = { ...links[index], [field]: value };
+      if (field === "iconName" && !next.label?.trim()) {
+        const preset = CTA_ICON_OPTIONS.find((opt) => opt.value === value);
+        if (preset) next.label = preset.defaultTitle;
+      }
+      links[index] = next;
       return { ...prev, ctaLinks: links };
     });
   };
@@ -112,42 +134,90 @@ const AdminWork = () => {
   };
 
   const resetForm = () => {
-    setFormData({
-      title: "",
-      description: "",
-      thumbnailPath: "",
-      techStack: [],
-      ctaLinks: [],
-    });
+    setFormData(EMPTY_PROJECT_FORM);
+    setOrigFormData(EMPTY_PROJECT_FORM);
     setEditingProject(null);
     setShowForm(false);
   };
 
   const handleAddProject = () => {
-    resetForm();
+    setFormData(EMPTY_PROJECT_FORM);
+    setOrigFormData(EMPTY_PROJECT_FORM);
+    setEditingProject(null);
     setShowForm(true);
+    setMessage({ type: "", text: "" });
   };
 
   const handleEditProject = (project) => {
-    setFormData({
+    // Normalize GET /api/v1/work LinkDTO ({ title, icon, url }) -> admin payload ({ label, iconName, url })
+    const normalizedLinks = (project.ctaLinks || []).map((link) => ({
+      label: link.label || link.title || "",
+      iconName: link.iconName || link.icon || "FaGithub",
+      url: link.url || "",
+    }));
+    const populated = {
       title: project.title || "",
       description: project.description || "",
       thumbnailPath: project.thumbnailPath || project.path || "",
-      techStack: project.techStack || [],
-      ctaLinks: project.ctaLinks || [],
-    });
+      techStack: Array.isArray(project.techStack) ? [...project.techStack] : [],
+      ctaLinks: normalizedLinks,
+    };
+    setFormData(populated);
+    setOrigFormData(JSON.parse(JSON.stringify(populated)));
     setEditingProject(project);
     setShowForm(true);
+    setMessage({ type: "", text: "" });
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSave = async (e) => {
+    e.preventDefault();
     setMessage({ type: "", text: "" });
 
+    if (!formData.title.trim() || !formData.description.trim()) {
+      setMessage({ type: "error", text: "Project title and description are required." });
+      return;
+    }
+
+    const thumb = (formData.thumbnailPath || "").trim();
+    if (thumb && !isValidHttpOrRelativeUrl(thumb, { allowRelative: true })) {
+      setMessage({
+        type: "error",
+        text: "Thumbnail must be a valid http(s) URL or relative path starting with /.",
+      });
+      return;
+    }
+
+    const normalizedLinks = [];
+    for (let i = 0; i < (formData.ctaLinks || []).length; i++) {
+      const link = formData.ctaLinks[i];
+      const label = (link.label || link.title || "").trim();
+      const iconName = (link.iconName || link.icon || "FaGithub").trim();
+      const url = (link.url || "").trim();
+      if (!label || !url) {
+        setMessage({
+          type: "error",
+          text: `CTA link #${i + 1} requires both a label and a URL.`,
+        });
+        return;
+      }
+      if (!isValidHttpOrRelativeUrl(url, { allowRelative: false })) {
+        setMessage({
+          type: "error",
+          text: `CTA link #${i + 1} URL must start with http:// or https://.`,
+        });
+        return;
+      }
+      normalizedLinks.push({ label, iconName, url });
+    }
+
+    setSaving(true);
     try {
       const payload = {
-        ...formData,
-        thumbnailPath: formData.thumbnailPath || "/thumb1.jpg"
+        title: formData.title.trim(),
+        description: formData.description.trim(),
+        thumbnailPath: thumb || "/thumb1.jpg",
+        techStack: formData.techStack || [],
+        ctaLinks: normalizedLinks,
       };
 
       if (editingProject) {
@@ -159,355 +229,446 @@ const AdminWork = () => {
       }
 
       resetForm();
-      await loadProjects();
-
-      // Clear success message after 3 seconds
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
+      await loadWorkData();
     } catch (error) {
-      console.error("Failed to save project:", error);
-      setMessage({ type: "error", text: "Failed to save project. Please try again." });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to save project. Please try again."),
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteProject = async (projectId) => {
-    if (!confirm("Are you sure you want to delete this project?")) {
-      return;
-    }
-
+  const confirmDeleteProject = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await adminService.deleteProject(projectId);
-      setMessage({ type: "success", text: "Project deleted successfully!" });
-      await loadProjects();
-
-      setTimeout(() => {
-        setMessage({ type: "", text: "" });
-      }, 3000);
+      await adminService.deleteProject(deleteTarget.id);
+      setMessage({ type: "success", text: `"${deleteTarget.title}" deleted successfully!` });
+      setDeleteTarget(null);
+      await loadWorkData();
     } catch (error) {
-      console.error("Failed to delete project:", error);
-      setMessage({ type: "error", text: "Failed to delete project. Please try again." });
+      setMessage({
+        type: "error",
+        text: extractApiError(error, "Failed to delete project."),
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
-  if (loading) {
+  if (authLoading || !isAuthenticated || loading) {
     return (
-      <div className="h-full bg-primary/30 py-32 flex items-center justify-center">
-        <div className="text-white text-xl">Loading projects...</div>
+      <div className="min-h-[calc(100vh-88px)] flex items-center justify-center">
+        <div className="text-muted text-sm font-medium">Loading projects...</div>
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return null;
-  }
+  const safePreviewThumb =
+    sanitizeUrl(formData.thumbnailPath, { allowRelative: true }) || "/thumb1.jpg";
 
   return (
-    <div className="h-full bg-primary/30 py-32 text-center xl:text-left overflow-visible">
-      <Circles />
-      <div className="container mx-auto h-full flex flex-col items-center xl:flex-row gap-x-6">
-        {/* Header */}
-        <div className="flex-1 flex flex-col justify-start pt-12 xl:pt-24">
-          <motion.div
-            variants={fadeIn("right", 0.2)}
-            initial="hidden"
-            animate="show"
-            className="flex items-center gap-4 mb-6"
-          >
-            <Link href="/adminKottaram"  className="z-50">
-              <button className="text-white/70 hover:text-white transition-colors">
-                <FaArrowLeft className="text-xl" />
-              </button>
-            </Link>
-            <h2 className="h2 mt-0">
-              <span className="text-accent">Work</span> Management
-            </h2>
-          </motion.div>
-
-          <motion.p
-            variants={fadeIn("right", 0.4)}
-            initial="hidden"
-            animate="show"
-            className="max-w-[500px] mx-auto xl:mx-0 mb-6 xl:mb-12 px-2 xl:px-0 font-medium"
-          >
-            Manage your portfolio projects. Add new projects, edit existing ones,
-            or remove projects that are no longer relevant.
-          </motion.p>
-
-          {/* Message */}
-          {message.text && (
-            <motion.div
-              variants={fadeIn("right", 0.5)}
-              initial="hidden"
-              animate="show"
-              className={`max-w-[500px] mx-auto xl:mx-0 mb-6 p-4 rounded text-sm ${
-                message.type === "success"
-                  ? "bg-green-500/20 border border-green-500 text-green-400"
-                  : "bg-red-500/20 border border-red-500 text-red-400"
-              }`}
-            >
-              {message.text}
-            </motion.div>
-          )}
-
-          {/* Add Project Button */}
-          <motion.button
-            variants={fadeIn("right", 0.6)}
-            initial="hidden"
-            animate="show"
-            onClick={handleAddProject}
-            className="flex items-center gap-3 bg-accent/20 hover:bg-accent/30 border border-accent/50 rounded-lg px-4 py-3 text-accent hover:text-white transition-all duration-300 max-w-[200px] mx-auto xl:mx-0"
-          >
-            <FaPlus />
-            Add Project
-          </motion.button>
-
-          {/* Preview Button */}
-          <motion.button
-            variants={fadeIn("right", 0.7)}
-            initial="hidden"
-            animate="show"
-            onClick={() => window.open("/work", "_blank")}
-            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 border border-white/30 rounded-lg px-4 py-3 text-white hover:text-accent transition-all duration-300 max-w-[200px] mx-auto xl:mx-0 mt-4"
-          >
-            <FaEye />
-            Preview Work
-          </motion.button>
-        </div>
-
-        {/* Content */}
-        <motion.div
-          variants={fadeIn("left", 0.4)}
-          initial="hidden"
-          animate="show"
-          className="flex flex-col w-full xl:max-w-[48%] h-[600px]"
+    <AdminLayout
+      pageTitle="Work Management"
+      headingAccent="Work &"
+      headingRest="Projects"
+      subtitle="Edit the Work page introduction and manage featured engineering projects."
+      backHref="/adminKottaram"
+      previewHref="/work"
+      previewLabel="Preview Work Page"
+      hasUnsavedChanges={isIntroDirty || isProjectDirty}
+      message={message}
+    >
+      <div className="space-y-8 text-left">
+        {/* Work Section Intro Card */}
+        <form
+          onSubmit={handleSaveIntro}
+          className="bg-secondary/85 backdrop-blur-md border border-line/15 rounded-2xl p-6 shadow-md space-y-4"
         >
-          {showForm ? (
-            /* Form */
-            <div className="bg-black/20 backdrop-blur-sm border border-white/10 rounded-2xl p-8 shadow-2xl h-full overflow-y-auto">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-semibold text-white">
-                  {editingProject ? "Edit Project" : "Add New Project"}
-                </h3>
-                <button
-                  onClick={resetForm}
-                  className="text-white/70 hover:text-white transition-colors z-500"
-                >
-                  ✕
-                </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-ink font-semibold text-base sm:text-lg">
+              Work Section Intro
+            </h2>
+            <button
+              type="submit"
+              disabled={savingIntro || !isIntroDirty}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-accent-ink font-semibold text-xs hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+            >
+              <FaSave />
+              <span>{savingIntro ? "Saving..." : "Save Intro"}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="work-intro-title" className="text-xs font-medium text-ink/85">
+                Section Title
+              </label>
+              <input
+                id="work-intro-title"
+                type="text"
+                value={workIntro.title}
+                onChange={(e) => setWorkIntro((p) => ({ ...p, title: e.target.value }))}
+                maxLength={255}
+                className="input !h-[44px] text-sm"
+                required
+              />
+            </div>
+            <div className="md:col-span-2 flex flex-col gap-1.5">
+              <label htmlFor="work-intro-desc" className="text-xs font-medium text-ink/85">
+                Section Description
+              </label>
+              <textarea
+                id="work-intro-desc"
+                value={workIntro.description}
+                onChange={(e) => setWorkIntro((p) => ({ ...p, description: e.target.value }))}
+                rows={2}
+                maxLength={2000}
+                className="textarea !h-auto text-sm"
+                required
+              />
+            </div>
+          </div>
+        </form>
+
+        {/* Projects Section: Either Editor Form or Projects Grid */}
+        {showForm ? (
+          <div className="bg-secondary/85 backdrop-blur-md border border-line/15 rounded-2xl p-6 sm:p-8 shadow-lg">
+            <div className="flex items-center justify-between gap-4 mb-6 pb-4 border-b border-line/10">
+              <h2 className="text-xl font-semibold text-ink">
+                {editingProject ? `Edit: ${editingProject.title}` : "Add New Project"}
+              </h2>
+              <button
+                type="button"
+                onClick={resetForm}
+                aria-label="Close project editor"
+                className="p-2 rounded-full border border-line/15 text-muted hover:text-ink hover:border-accent transition-colors cursor-pointer"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-5">
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="title" className="text-ink/90 text-sm font-medium">
+                      Title <span className="text-accent">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      id="title"
+                      name="title"
+                      value={formData.title}
+                      onChange={handleInputChange}
+                      maxLength={255}
+                      className="input"
+                      placeholder="Project title"
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="description" className="text-ink/90 text-sm font-medium">
+                      Description <span className="text-accent">*</span>
+                    </label>
+                    <textarea
+                      id="description"
+                      name="description"
+                      value={formData.description}
+                      onChange={handleInputChange}
+                      rows={4}
+                      maxLength={5000}
+                      className="textarea !h-auto"
+                      placeholder="Project description"
+                      required
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="thumbnailPath" className="text-ink/90 text-sm font-medium">
+                      Image URL or Local Path (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      id="thumbnailPath"
+                      name="thumbnailPath"
+                      value={formData.thumbnailPath}
+                      onChange={handleInputChange}
+                      maxLength={1000}
+                      className="input"
+                      placeholder="/thumb1.jpg or https://res.cloudinary.com/..."
+                    />
+                    <p className="text-muted text-xs">
+                      Accepts relative paths (e.g., <code>/thumb1.jpg</code>) or external{" "}
+                      <code>https://</code> image URLs. Leave blank for default.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Live Thumbnail Preview */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-ink/90 text-sm font-medium">Thumbnail Preview</span>
+                  <div className="w-full aspect-[5/3] rounded-xl overflow-hidden border border-line/15 bg-primary/60">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={safePreviewThumb}
+                      alt="Project thumbnail preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <form className="flex flex-col gap-6">
-                {/* Title Field */}
-                <div className="flex flex-col">
-                  <label
-                    htmlFor="title"
-                    className="text-white/80 text-sm mb-2 font-medium"
-                  >
-                    Title *
-                  </label>
-                  <input
-                    type="text"
-                    id="title"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                    placeholder="Project title"
-                    required
-                  />
-                </div>
-
-                {/* Description Field */}
-                <div className="flex flex-col">
-                  <label
-                    htmlFor="description"
-                    className="text-white/80 text-sm mb-2 font-medium"
-                  >
-                    Description *
-                  </label>
-                  <textarea
-                    id="description"
-                    name="description"
-                    value={formData.description}
-                    onChange={handleInputChange}
-                    rows={4}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors resize-none"
-                    placeholder="Project description"
-                    required
-                  />
-                </div>
-
-                {/* Image URL Field */}
-                <div className="flex flex-col">
-                  <label
-                    htmlFor="thumbnailPath"
-                    className="text-white/80 text-sm mb-2 font-medium"
-                  >
-                    Image URL (Optional)
-                  </label>
-                  <input
-                    type="url"
-                    id="thumbnailPath"
-                    name="thumbnailPath"
-                    value={formData.thumbnailPath}
-                    onChange={handleInputChange}
-                    className="bg-black/40 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-white/50 focus:outline-none focus:border-accent transition-colors"
-                    placeholder="https://cloudinary.com/project-image.jpg"
-                  />
-                  <div className="text-white/40 text-xs mt-1">
-                    Leave blank to use a default image.
-                  </div>
-                </div>
-
-                {/* Tech Stack Field - UI Chip Grid */}
-                <div className="flex flex-col">
-                  <label className="text-white/80 text-sm mb-2 font-medium">
-                    Technologies
-                  </label>
-                  <div className="flex flex-wrap gap-2 bg-black/40 border border-white/20 rounded-lg p-4">
-                    {AVAILABLE_TECHS.map((tech) => {
-                      const isSelected = formData.techStack?.includes(tech.value);
-                      return (
-                        <button
-                          key={tech.value}
-                          type="button"
-                          onClick={() => toggleTech(tech.value)}
-                          className={`px-3 py-1 text-xs rounded-full border transition-colors ${
-                            isSelected
-                              ? "bg-accent text-primary border-accent"
-                              : "bg-transparent text-white border-white/30 hover:border-white/60"
-                          }`}
-                        >
-                          {tech.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* CTA Links Builder */}
-                <div className="flex flex-col">
-                  <label className="text-white/80 text-sm mb-2 font-medium flex justify-between items-center">
-                    Call-to-Action Links (Optional)
-                    <button
-                      type="button"
-                      onClick={addCtaLink}
-                      className="text-accent hover:text-white transition-colors"
-                    >
-                      <FaPlus className="text-sm" />
-                    </button>
-                  </label>
-                  
-                  {formData.ctaLinks?.map((link, index) => (
-                    <div key={index} className="flex gap-2 mb-2 items-start bg-black/20 p-2 rounded border border-white/10">
-                      <input
-                        type="text"
-                        value={link.label || link.title || ""}
-                        onChange={(e) => updateCtaLink(index, "label", e.target.value)}
-                        className="bg-black/40 border border-white/20 rounded px-3 py-2 text-white text-sm w-1/3"
-                        placeholder="Link Title (e.g. View Code)"
-                      />
-                      <input
-                        type="url"
-                        value={link.url || ""}
-                        onChange={(e) => updateCtaLink(index, "url", e.target.value)}
-                        className="bg-black/40 border border-white/20 rounded px-3 py-2 text-white text-sm flex-1"
-                        placeholder="URL"
-                      />
+              {/* Tech Stack Selector */}
+              <div className="flex flex-col gap-2">
+                <span className="text-ink/90 text-sm font-medium">
+                  Technologies ({formData.techStack?.length || 0} selected)
+                </span>
+                <div className="flex flex-wrap gap-2 bg-primary/50 border border-line/15 rounded-xl p-4">
+                  {TECH_STACK_LIST.map((tech) => {
+                    const isSelected = formData.techStack?.includes(tech.value);
+                    const TechIcon = tech.icon;
+                    return (
                       <button
+                        key={tech.value}
                         type="button"
-                        onClick={() => removeCtaLink(index)}
-                        className="p-2 text-red-500 hover:text-red-400 mt-1"
+                        onClick={() => toggleTech(tech.value)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-full border transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-accent text-accent-ink border-accent font-semibold"
+                            : "bg-secondary text-ink border-line/15 hover:border-accent/60"
+                        }`}
                       >
-                        <FaTrash className="text-xs" />
+                        <TechIcon className="text-sm" />
+                        <span>{tech.label}</span>
                       </button>
-                    </div>
-                  ))}
-                  {(!formData.ctaLinks || formData.ctaLinks.length === 0) && (
-                    <div className="text-white/40 text-xs italic bg-black/20 p-3 rounded">
-                      No links added. Click the + icon to add Live Demo or Source Code links.
-                    </div>
-                  )}
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* CTA Links Builder */}
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-ink/90 text-sm font-medium">
+                    Call-to-Action Links (Optional)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addCtaLink}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-accent/15 border border-accent/40 text-accent hover:bg-accent hover:text-accent-ink text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <FaPlus />
+                    <span>Add Link</span>
+                  </button>
                 </div>
 
-                {/* Save Button */}
+                {(formData.ctaLinks || []).length === 0 ? (
+                  <div className="text-muted text-xs bg-primary/50 border border-line/10 p-4 rounded-xl">
+                    No CTA links added yet. Click &ldquo;Add Link&rdquo; for GitHub, Live Demo, Video Demo, or Paper links.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {formData.ctaLinks.map((link, index) => (
+                      <div
+                        key={index}
+                        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center bg-primary/60 p-3 rounded-xl border border-line/10"
+                      >
+                        <div className="md:col-span-3">
+                          <label htmlFor={`cta-icon-${index}`} className="sr-only">
+                            Link Icon
+                          </label>
+                          <select
+                            id={`cta-icon-${index}`}
+                            value={link.iconName || "FaGithub"}
+                            onChange={(e) => updateCtaLink(index, "iconName", e.target.value)}
+                            className="input !h-[42px] text-xs"
+                          >
+                            {CTA_ICON_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="md:col-span-3">
+                          <label htmlFor={`cta-label-${index}`} className="sr-only">
+                            Link Title
+                          </label>
+                          <input
+                            id={`cta-label-${index}`}
+                            type="text"
+                            value={link.label || ""}
+                            onChange={(e) => updateCtaLink(index, "label", e.target.value)}
+                            maxLength={50}
+                            className="input !h-[42px] text-xs"
+                            placeholder="Link Label (e.g., View Code)"
+                            required
+                          />
+                        </div>
+                        <div className="md:col-span-5">
+                          <label htmlFor={`cta-url-${index}`} className="sr-only">
+                            Link URL
+                          </label>
+                          <input
+                            id={`cta-url-${index}`}
+                            type="url"
+                            value={link.url || ""}
+                            onChange={(e) => updateCtaLink(index, "url", e.target.value)}
+                            maxLength={1000}
+                            className="input !h-[42px] text-xs"
+                            placeholder="https://..."
+                            required
+                          />
+                        </div>
+                        <div className="md:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => removeCtaLink(index)}
+                            aria-label={`Remove CTA link ${index + 1}`}
+                            className="p-2 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-500/15 transition-colors cursor-pointer"
+                          >
+                            <FaTrash className="text-xs" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-line/10">
                 <button
                   type="button"
-                  onClick={handleSave}
+                  onClick={resetForm}
                   disabled={saving}
-                  className="btn bg-accent rounded-full border border-white/50 px-8 py-3 transition-all duration-300 flex items-center justify-center overflow-hidden hover:border-cyan-950 group disabled:opacity-50 disabled:cursor-not-allowed mt-4"
+                  className="px-5 py-2.5 rounded-full border border-line/15 bg-primary/60 text-ink text-sm font-medium hover:border-accent/60 transition-colors cursor-pointer"
                 >
-                  <span className="group-hover:translate-y-[120px] group-hover:opacity-0 transition-all duration-500">
-                    {saving ? "Saving..." : "Save Project"}
-                  </span>
-                  <FaSave className="-translate-y-[120%] opacity-0 group-hover:flex group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 absolute text-[22px]" />
+                  Cancel
                 </button>
-              </form>
-            </div>
-          ) : (
-            /* Projects List */
-            <div className="bg-black/20 backdrop-blur-sm border border-white/10 rounded-2xl p-8 shadow-2xl h-full overflow-y-auto">
-              <h3 className="text-xl font-semibold text-white mb-6">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-accent text-accent-ink font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+                >
+                  <FaSave />
+                  <span>{saving ? "Saving..." : "Save Project"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div className="bg-secondary/85 backdrop-blur-md border border-line/15 rounded-2xl p-6 sm:p-8 shadow-lg">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <h2 className="text-xl font-semibold text-ink">
                 Your Projects ({projects.length})
-              </h3>
+              </h2>
+              <button
+                type="button"
+                onClick={handleAddProject}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-accent text-accent-ink font-semibold text-xs sm:text-sm hover:opacity-90 transition-all cursor-pointer shadow-sm"
+              >
+                <FaPlus />
+                <span>Add Project</span>
+              </button>
+            </div>
 
-              {projects.length === 0 ? (
-                <div className="text-white/60 text-center py-8">
-                  No projects yet. Click &quot;Add Project&quot; to get started.
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {projects.map((project) => (
+            {projects.length === 0 ? (
+              <div className="text-muted text-center py-10 text-sm">
+                No projects yet. Click &ldquo;Add Project&rdquo; to create your first one.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {projects.map((project) => {
+                  const thumb =
+                    sanitizeUrl(project.thumbnailPath || project.path, {
+                      allowRelative: true,
+                    }) || "/thumb1.jpg";
+                  return (
                     <div
                       key={project.id}
-                      className="bg-black/30 rounded-lg p-4 border border-white/10"
+                      className="bg-primary/60 border border-line/10 hover:border-accent/40 rounded-xl p-4 flex flex-col justify-between gap-4 transition-colors"
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <h4 className="text-white font-medium mb-2">
+                      <div className="flex gap-4 items-start">
+                        <div className="w-24 aspect-[5/3] rounded-lg overflow-hidden border border-line/15 shrink-0 bg-secondary">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={thumb}
+                            alt={project.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="text-ink font-semibold text-base mb-1 line-clamp-1">
                             {project.title}
-                          </h4>
-                          <p className="text-white/70 text-sm mb-3 line-clamp-2">
+                          </h3>
+                          <p className="text-muted text-xs leading-relaxed line-clamp-2 mb-2.5">
                             {project.description}
                           </p>
-                          <div className="flex flex-wrap gap-2 mb-3">
-                            {project.technologies?.map((tech, index) => (
-                              <span
-                                key={index}
-                                className="bg-accent/20 text-accent text-xs px-2 py-1 rounded"
-                              >
-                                {tech}
-                              </span>
-                            ))}
+                          <div className="flex flex-wrap gap-1.5">
+                            {(project.techStack || []).map((tech, idx) => {
+                              const label = TECH_STACK_META[tech]?.label || tech;
+                              return (
+                                <span
+                                  key={idx}
+                                  className="px-2 py-0.5 rounded-md bg-accent/15 border border-accent/25 text-accent text-[11px] font-medium"
+                                >
+                                  {label}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
-                        <div className="flex gap-2 ml-4">
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-line/10">
+                        <span className="text-xs text-muted">
+                          {(project.ctaLinks || []).length} CTA link(s)
+                        </span>
+                        <div className="flex items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => handleEditProject(project)}
-                            className="text-accent hover:text-white transition-colors p-2"
+                            aria-label={`Edit ${project.title}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line/15 bg-secondary text-ink hover:border-accent hover:text-accent text-xs font-medium transition-colors cursor-pointer"
                           >
                             <FaEdit />
+                            <span>Edit</span>
                           </button>
                           <button
-                            onClick={() => handleDeleteProject(project.id)}
-                            className="text-red-400 hover:text-red-300 transition-colors p-2"
+                            type="button"
+                            onClick={() => setDeleteTarget(project)}
+                            aria-label={`Delete ${project.title}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 text-xs font-medium transition-colors cursor-pointer"
                           >
                             <FaTrash />
+                            <span>Delete</span>
                           </button>
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </motion.div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete Project"
+        description={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        confirmLabel="Delete Project"
+        isBusy={deleting}
+        onConfirm={confirmDeleteProject}
+      />
+    </AdminLayout>
   );
 };
 

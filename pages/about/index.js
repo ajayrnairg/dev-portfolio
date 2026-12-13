@@ -6,45 +6,11 @@ import { fadeIn } from "../../variants";
 import Circles from "../../components/Circles";
 import { aboutService } from "../../services";
 import { fetchPortfolioEndpoint } from "../../lib/serverFetch";
-import {
-  FaCss3,
-  FaJava,
-  FaJs,
-  FaNodeJs,
-  FaPhp,
-  FaPython,
-  FaReact,
-} from "react-icons/fa";
-import {
-  SiMicrosoftazure,
-  SiMicrosoftsqlserver,
-  SiMongodb,
-  SiMysql,
-  SiNextdotjs,
-  SiRabbitmq,
-  SiSpringboot,
-} from "react-icons/si";
-
-const iconMap = {
-  FaJs: FaJs,
-  FaReact: FaReact,
-  SiNextdotjs: SiNextdotjs,
-  FaJava: FaJava,
-  SiSpringboot: SiSpringboot,
-  FaPython: FaPython,
-  FaNodeJs: FaNodeJs,
-  FaPhp: FaPhp,
-  SiMysql: SiMysql,
-  SiMongodb: SiMongodb,
-  SiMicrosoftazure: SiMicrosoftazure,
-  FaCss3: FaCss3,
-  SiMicrosoftsqlserver: SiMicrosoftsqlserver,
-  SiRabbitmq: SiRabbitmq,
-};
+import { SKILL_ICON_MAP } from "../../lib/icons";
 
 const fallbackAboutData = {
   leftSection: {
-    title: "About Me",
+    title: "Robust architecture drives scalable systems.",
     description:
       "Over the past 2.8+ years, my focus has been on engineering enterprise-grade solutions. At ISS-STOXX, I specialize in modernizing legacy architectures, optimizing high-volume data pipelines, and building seamless React interfaces for complex financial applications.",
     yearsExperience: "2.8+",
@@ -122,6 +88,18 @@ const fallbackAboutData = {
   ],
 };
 
+function formatCounter(rawValue, fallback, defaultSuffix) {
+  if (rawValue === null || rawValue === undefined) return fallback;
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) return fallback;
+  // Normalize spacing like "3 +" -> "3+" or "40 %" -> "40%"
+  const compact = trimmed.replace(/\s+/g, "");
+  if (/^\d+(\.\d+)?$/.test(compact)) {
+    return `${compact}${defaultSuffix}`;
+  }
+  return compact;
+}
+
 const About = ({ initialAboutData }) => {
   const [index, setIndex] = useState(0);
   const [aboutData, setAboutData] = useState(initialAboutData || fallbackAboutData);
@@ -148,9 +126,19 @@ const About = ({ initialAboutData }) => {
   const leftSection = data.leftSection || fallbackAboutData.leftSection;
   const tabs = data.tabs || fallbackAboutData.tabs;
 
-  const yearsExp = parseFloat(leftSection.yearsExperience) || 2.8;
-  const projects = parseInt(leftSection.projectsCompleted, 10) || 10;
-  const techDebt = parseInt(leftSection.techDebtReduced, 10) || 40;
+  const yearsDisplay = formatCounter(leftSection.yearsExperience, "2.8+", "+");
+  const projectsDisplay = formatCounter(leftSection.projectsCompleted, "10+", "+");
+  const techDebtDisplay = formatCounter(leftSection.techDebtReduced, "40%", "%");
+
+  const rawTitle = (leftSection.title || "").trim();
+  const effectiveTitle =
+    !rawTitle || rawTitle.toLowerCase() === "about me"
+      ? fallbackAboutData.leftSection.title
+      : rawTitle;
+  const titleWords = effectiveTitle.split(/\s+/).filter(Boolean);
+  const accentCount = titleWords.length > 3 ? 2 : 1;
+  const titleAccentPart = titleWords.slice(0, accentCount).join(" ");
+  const titleRestPart = titleWords.slice(accentCount).join(" ");
 
   return (
     <div className="min-h-screen xl:h-full bg-primary/30 py-4 xl:py-20 pb-28 xl:pb-8 text-center xl:text-left relative">
@@ -162,7 +150,7 @@ const About = ({ initialAboutData }) => {
         />
       </Head>
       <Circles />
-      <div className="container mx-auto h-full flex flex-col items-center xl:flex-row gap-5 xl:gap-x-10 relative z-10">
+      <div className="container mx-auto h-full flex flex-col items-center xl:flex-row gap-5 xl:gap-x-10 xl:pr-20 relative z-10">
         {/* text */}
         <div className="flex-1 flex flex-col justify-center pt-0 xl:pt-6">
           <motion.h2
@@ -171,8 +159,8 @@ const About = ({ initialAboutData }) => {
             animate="show"
             className="h2"
           >
-            <span className="text-accent">Robust architecture</span> drives
-            scalable systems.
+            <span className="text-accent">{titleAccentPart}</span>{" "}
+            {titleRestPart}
           </motion.h2>
 
           <motion.p
@@ -192,28 +180,25 @@ const About = ({ initialAboutData }) => {
             className="md:max-w-xl xl:max-w-none mx-auto xl:mx-0 mb-4 xl:mb-0 w-full"
           >
             <div className="flex flex-1 xl:gap-x-6 justify-center xl:justify-start">
-              {/* experience */}
               <div className="relative flex-1 after:w-[1px] after:h-full after:bg-line/15 after:absolute after:top-0 after:right-0 pr-3">
                 <div className="text-2xl xl:text-4xl font-extrabold text-accent mb-1">
-                  {yearsExp}+
+                  {yearsDisplay}
                 </div>
                 <div className="text-xs uppercase tracking-[1px] leading-[1.4] text-muted max-w-[110px] mx-auto xl:mx-0">
                   Years of experience
                 </div>
               </div>
-              {/* projects */}
               <div className="relative flex-1 after:w-[1px] after:h-full after:bg-line/15 after:absolute after:top-0 after:right-0 px-3">
                 <div className="text-2xl xl:text-4xl font-extrabold text-accent mb-1">
-                  {projects}+
+                  {projectsDisplay}
                 </div>
                 <div className="text-xs uppercase tracking-[1px] leading-[1.4] text-muted max-w-[110px] mx-auto xl:mx-0">
                   Projects
                 </div>
               </div>
-              {/* tech debt */}
               <div className="relative flex-1 pl-3">
                 <div className="text-2xl xl:text-4xl font-extrabold text-accent mb-1">
-                  {techDebt}%
+                  {techDebtDisplay}
                 </div>
                 <div className="text-xs uppercase tracking-[1px] leading-[1.4] text-muted max-w-[110px] mx-auto xl:mx-0">
                   Tech Debt Reduced
@@ -285,7 +270,7 @@ const About = ({ initialAboutData }) => {
                       {item.icons.map((iconObj, idx) => {
                         const IconComponent =
                           typeof iconObj.icon === "string"
-                            ? iconMap[iconObj.icon]
+                            ? SKILL_ICON_MAP[iconObj.icon]
                             : iconObj.icon;
 
                         return (
@@ -320,7 +305,7 @@ export async function getStaticProps() {
     props: {
       initialAboutData: initialAboutData || null,
     },
-    revalidate: 3600,
+    revalidate: 60,
   };
 }
 
