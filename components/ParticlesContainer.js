@@ -48,14 +48,14 @@ const ParticlesContainer = () => {
         },
         particles: {
           color: {
-            value: isDark ? "#F59E0B" : "#B45309",
+            value: isDark ? "#F59E0B" : "#92400E",
           },
           links: {
-            color: isDark ? "#FBBF24" : "#D97706",
+            color: isDark ? "#FBBF24" : "#B45309",
             distance: 150,
             enable: true,
-            opacity: isDark ? 0.35 : 0.2,
-            width: 1,
+            opacity: isDark ? 0.35 : 0.36,
+            width: isDark ? 1 : 1.15,
           },
           collisions: {
             enable: false,
@@ -78,7 +78,7 @@ const ParticlesContainer = () => {
             value: 50,
           },
           opacity: {
-            value: isDark ? 0.45 : 0.25,
+            value: isDark ? 0.45 : 0.5,
           },
           shape: {
             type: "circle",
